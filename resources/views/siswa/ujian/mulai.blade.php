@@ -15,6 +15,11 @@
         body {
             font-family: 'Inter', sans-serif;
         }
+
+        .modal-backdrop-blur {
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+        }
     </style>
 </head>
 
@@ -121,6 +126,16 @@
                 <div
                     class="lg:col-span-8 bg-white border border-slate-300 rounded-lg shadow-sm flex flex-col justify-between min-h-[580px] p-6">
                     <div>
+                        <!-- Tab Lompat Cepat Bagian Soal (Bebas Pindah & Kembali PG <-> Menjodohkan <-> Esai) -->
+                        <div id="tab-bagian-container"
+                            class="hidden mb-4 pb-3 border-b border-slate-200 flex-wrap items-center justify-between gap-2">
+                            <div id="tab-bagian-buttons" class="flex flex-wrap items-center gap-1.5"></div>
+                            <span class="text-[11px] text-slate-500 font-medium">
+                                <i class="fa-solid fa-arrows-left-right text-blue-600 mr-1"></i>Bebas pindah &amp; teliti
+                                ulang soal
+                            </span>
+                        </div>
+
                         <!-- Header Kategori / Nomor Soal & Badge Tipe -->
                         <div class="border-b border-slate-200 pb-3 mb-5 flex flex-wrap items-center justify-between gap-2">
                             <h2 id="header-kategori-soal" class="text-base font-extrabold text-slate-900 uppercase">
@@ -165,10 +180,17 @@
                             RAGU-RAGU
                         </button>
 
-                        <button type="button" id="btn-selanjutnya" onclick="gantiSoal(indeksAktif + 1)"
-                            class="px-6 py-2.5 text-xs md:text-sm font-bold text-white bg-blue-700 hover:bg-blue-800 rounded shadow-2xs transition cursor-pointer">
-                            SELANJUTNYA
-                        </button>
+                        <div class="flex items-center gap-2">
+                            <button type="button" id="btn-selanjutnya" onclick="gantiSoal(indeksAktif + 1)"
+                                class="px-6 py-2.5 text-xs md:text-sm font-bold text-white bg-blue-700 hover:bg-blue-800 rounded shadow-2xs transition cursor-pointer">
+                                SELANJUTNYA
+                            </button>
+
+                            <button type="button" id="btn-selesai-bawah" onclick="konfirmasiSelesai()"
+                                class="hidden px-6 py-2.5 text-xs md:text-sm font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded shadow-2xs transition items-center gap-1.5 cursor-pointer">
+                                <i class="fa-solid fa-paper-plane"></i> SELESAI &amp; KIRIM
+                            </button>
+                        </div>
                     </div>
                 </div>
 
@@ -193,10 +215,14 @@
                     </div>
 
                     <div class="bg-white border border-slate-300 rounded-lg p-4 shadow-sm space-y-3">
-                        <h3
-                            class="text-xs font-bold text-slate-900 uppercase tracking-wider border-b border-slate-200 pb-2">
-                            Daftar Soal
-                        </h3>
+                        <div class="flex items-center justify-between border-b border-slate-200 pb-2">
+                            <h3 class="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                                Daftar Soal
+                            </h3>
+                            <span id="ringkasan-terjawab-badge" class="text-[11px] font-bold text-emerald-700">
+                                0 / {{ count($soals) }} Terjawab
+                            </span>
+                        </div>
 
                         <div class="grid grid-cols-5 gap-2 max-h-[360px] overflow-y-auto p-1.5 border border-slate-200 rounded bg-slate-50"
                             id="navigasi-nomor-container">
@@ -222,9 +248,9 @@
         @endif
     </main>
 
-    <!-- MODAL JEDA 15 DETIK SAAT PINDAH TIPE SOAL -->
+    <!-- MODAL JEDA SAAT PERTAMA KALI MASUK TIPE SOAL BARU -->
     <div id="modal-transisi-tipe"
-        class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 backdrop-blur-xs p-4">
+        class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 modal-backdrop-blur p-4">
         <div class="bg-white w-full max-w-md rounded-xl shadow-2xl border border-slate-300 overflow-hidden">
             <div class="bg-blue-800 px-5 py-3.5 text-white flex items-center justify-between">
                 <span class="text-xs font-extrabold uppercase tracking-wider flex items-center gap-2">
@@ -249,9 +275,85 @@
                         Silakan baca petunjuk pengerjaan terlebih dahulu.
                     </p>
                 </div>
-                <p class="text-[11px] text-slate-400">
-                    Soal akan terbuka otomatis setelah hitungan mundur selesai.
-                </p>
+                <div class="pt-1 flex flex-col gap-2">
+                    <button type="button" onclick="lewatiJedaTransisi()"
+                        class="w-full py-2.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold transition cursor-pointer">
+                        Saya Mengerti, Lanjut Sekarang
+                    </button>
+                    <p class="text-[11px] text-slate-400">
+                        Atau tunggu otomatis setelah hitungan mundur selesai.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL KONFIRMASI SELESAI UJIAN + SISA WAKTU & OPSI MENELITI KEMBALI -->
+    <div id="modal-konfirmasi-selesai"
+        class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/70 modal-backdrop-blur p-4">
+        <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+            <div class="bg-[#0B2447] border-b-4 border-amber-400 px-5 py-4 text-white flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-amber-400 text-[#0B2447] flex items-center justify-center shrink-0">
+                    <i class="fa-solid fa-clock text-base"></i>
+                </div>
+                <div>
+                    <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-300 block">
+                        Konfirmasi Penyerahan Ujian
+                    </span>
+                    <h3 class="text-base font-extrabold leading-tight">Periksa Sisa Waktu &amp; Jawaban</h3>
+                </div>
+            </div>
+
+            <div class="p-6 space-y-4 text-xs text-slate-700">
+                <!-- Banner Sisa Waktu Menit -->
+                <div class="p-4 rounded-xl bg-blue-50 border border-blue-200 text-center space-y-1">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-blue-700 block">
+                        Sisa Waktu Ujian Anda Masih:
+                    </span>
+                    <div id="modal-sisa-waktu-teks" class="text-2xl font-black text-blue-900 font-mono">
+                        -- Menit -- Detik
+                    </div>
+                    <p class="text-[11px] text-blue-700/90">
+                        Anda masih dapat kembali meneliti soal <b>PG, Menjodohkan, maupun Esai</b> sebelum mengirim
+                        ujian.
+                    </p>
+                </div>
+
+                <!-- Ringkasan Status Soal -->
+                <div class="grid grid-cols-3 gap-2 text-center">
+                    <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
+                        <span id="modal-jml-terjawab" class="text-lg font-black text-emerald-700 block">0</span>
+                        <span class="text-[11px] font-semibold text-emerald-800">Terjawab</span>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200">
+                        <span id="modal-jml-ragu" class="text-lg font-black text-amber-700 block">0</span>
+                        <span class="text-[11px] font-semibold text-amber-800">Ragu-ragu</span>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-rose-50 border border-rose-200">
+                        <span id="modal-jml-kosong" class="text-lg font-black text-rose-700 block">0</span>
+                        <span class="text-[11px] font-semibold text-rose-800">Belum Diisi</span>
+                    </div>
+                </div>
+
+                <!-- Peringatan Jika Masih Ada Kosong / Ragu -->
+                <div id="modal-peringatan-belum-lengkap"
+                    class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-semibold leading-relaxed">
+                </div>
+
+                <!-- Tombol Aksi -->
+                <div class="pt-1 space-y-2">
+                    <button type="button" onclick="tutupModalKonfirmasiSelesai()"
+                        class="w-full py-3 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-950 font-extrabold text-xs uppercase tracking-wide shadow-sm transition flex items-center justify-center gap-2 cursor-pointer">
+                        <i class="fa-solid fa-magnifying-glass"></i>
+                        <span>Kembali Meneliti Jawaban</span>
+                    </button>
+
+                    <button type="button" id="btn-konfirmasi-kirim-final" onclick="prosesKirimUjianFinal()"
+                        class="w-full py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-xs uppercase tracking-wide shadow-sm transition flex items-center justify-center gap-2 cursor-pointer">
+                        <i class="fa-solid fa-paper-plane"></i>
+                        <span>Ya, Selesai &amp; Kirim Jawaban</span>
+                    </button>
+                </div>
             </div>
         </div>
     </div>
@@ -274,9 +376,16 @@
             let indeksAktif = 0;
             let sedangJedaTipe = false;
             let intervalJedaTipe = null;
+            let callbackJedaAktif = null;
             let debounceEsaiTimer = null;
             let sedangSubmitSelesai = false;
             window._aktifKiriMenjodohkan = null;
+
+            // Catat tipe soal yang sudah pernah dibaca petunjuknya agar saat bolak-balik meneliti tidak terhambat jeda lagi
+            const tipeSudahDilihat = new Set();
+            if (daftarSoal.length > 0) {
+                tipeSudahDilihat.add(normalisasiTipe(daftarSoal[0]));
+            }
 
             let jawabanLocal = JSON.parse(localStorage.getItem(KEY_JAWABAN)) || {};
             let raguSiswa = JSON.parse(localStorage.getItem(KEY_RAGU)) || {};
@@ -293,18 +402,21 @@
             const PETUNJUK_TIPE = {
                 pg: {
                     label: 'PILIHAN GANDA',
+                    shortLabel: 'PG',
                     badgeClass: 'px-2.5 py-1 rounded text-[11px] font-extrabold uppercase bg-blue-100 text-blue-800 border border-blue-200',
                     judul: 'Perhatian! Anda beralih ke Soal Pilihan Ganda',
                     perintah: 'Pilih satu jawaban yang paling tepat. Jawaban akan tersimpan otomatis.'
                 },
                 menjodohkan: {
                     label: 'MENJODOHKAN',
+                    shortLabel: 'Menjodohkan',
                     badgeClass: 'px-2.5 py-1 rounded text-[11px] font-extrabold uppercase bg-indigo-100 text-indigo-800 border border-indigo-200',
                     judul: 'Perhatian! Anda beralih ke Soal Menjodohkan',
                     perintah: 'Pasangkan setiap pernyataan di sisi kiri dengan pilihan jawaban yang sesuai di sisi kanan. Lengkapi seluruh pasangan sebelum berpindah soal.'
                 },
                 esai: {
                     label: 'ESAI / URAIAN',
+                    shortLabel: 'Esai',
                     badgeClass: 'px-2.5 py-1 rounded text-[11px] font-extrabold uppercase bg-amber-100 text-amber-900 border border-amber-300',
                     judul: 'Perhatian! Anda beralih ke Soal Esai / Uraian',
                     perintah: 'Tuliskan jawaban uraian Anda dengan jelas, runtut, dan lengkap pada kotak jawaban esai yang tersedia.'
@@ -327,9 +439,9 @@
             }
 
             function normalisasiTipe(soal) {
-                let raw = (soal.tipe_soal || soal.tipe || 'pg').toString().toLowerCase().trim();
-                if (raw === 'essay' || raw === 'uraian') return 'esai';
-                if (raw === 'jodohkan' || raw === 'match') return 'menjodohkan';
+                let raw = (soal.tipe_normalized || soal.tipe_soal || soal.tipe || 'pg').toString().toLowerCase().trim();
+                if (raw === 'essay' || raw === 'uraian' || raw === 'esai') return 'esai';
+                if (raw === 'jodohkan' || raw === 'match' || raw === 'menjodohkan') return 'menjodohkan';
                 return ['pg', 'menjodohkan', 'esai'].includes(raw) ? raw : 'pg';
             }
 
@@ -408,12 +520,59 @@
                     .catch(() => setStatusSync('Tersimpan lokal (offline)', true));
             }
 
+            // Render Tab Lompat Cepat antar Bagian (PG / Menjodohkan / Esai)
+            function renderTabBagianSoal() {
+                const container = document.getElementById('tab-bagian-container');
+                const btnWrap = document.getElementById('tab-bagian-buttons');
+                if (!container || !btnWrap) return;
+
+                const kelompok = [];
+                daftarSoal.forEach((s, idx) => {
+                    const t = normalisasiTipe(s);
+                    let item = kelompok.find(k => k.tipe === t);
+                    if (!item) {
+                        item = { tipe: t, startIdx: idx, endIdx: idx, count: 0 };
+                        kelompok.push(item);
+                    }
+                    item.endIdx = idx;
+                    item.count++;
+                });
+
+                if (kelompok.length <= 1) {
+                    container.classList.add('hidden');
+                    return;
+                }
+
+                container.classList.remove('hidden');
+                container.classList.add('flex');
+
+                const tipeSaatIni = normalisasiTipe(daftarSoal[indeksAktif]);
+                btnWrap.innerHTML = kelompok.map(k => {
+                    const info = PETUNJUK_TIPE[k.tipe] || PETUNJUK_TIPE.pg;
+                    const aktif = (k.tipe === tipeSaatIni);
+                    return `
+                            <button type="button" onclick="gantiSoal(${k.startIdx})"
+                                class="px-3 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer flex items-center gap-1.5 border
+                                ${aktif
+                            ? 'bg-blue-700 text-white border-blue-700 shadow-2xs'
+                            : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-blue-50 hover:border-blue-300'}">
+                                <span>${info.shortLabel}</span>
+                                <span class="px-1.5 py-0.2 rounded text-[10px] ${aktif ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'}">
+                                    No. ${k.startIdx + 1}-${k.endIdx + 1}
+                                </span>
+                            </button>
+                        `;
+                }).join('');
+            }
+
             function muatSoal(index) {
                 if (index < 0 || index >= daftarSoal.length) return;
                 indeksAktif = index;
                 const soal = daftarSoal[index];
                 const tipe = normalisasiTipe(soal);
                 const infoTipe = PETUNJUK_TIPE[tipe] || PETUNJUK_TIPE.pg;
+
+                tipeSudahDilihat.add(tipe);
 
                 document.getElementById('nomor-soal-teks').textContent = index + 1;
                 document.getElementById('teks-soal').innerHTML = soal.soal || soal.pertanyaan || 'Tidak ada teks soal.';
@@ -474,26 +633,26 @@
                         let isSelectedKiri = (window._aktifKiriMenjodohkan === p.kiri);
 
                         return `
-                                <button type="button"
-                                    data-jodoh-kiri="${escapeHtmlText(p.kiri)}"
-                                    onclick="klikSisiKiriMenjodohkan(${index}, decodeURIComponent('${encodeURIComponent(p.kiri)}'))"
-                                    style="${sudahTerhubung ? `border-color: ${warna}; background-color: ${warna}12;` : ''}"
-                                    class="w-full text-left p-3 rounded-xl border-2 transition flex items-center justify-between gap-2.5 cursor-pointer select-none shadow-2xs
-                                    ${isSelectedKiri ? 'ring-2 ring-blue-600 border-blue-600 bg-blue-50' : (sudahTerhubung ? '' : 'border-slate-300 bg-white hover:border-indigo-400')}">
-                                    <div class="flex items-center gap-2.5 min-w-0">
-                                        <span style="background-color: ${sudahTerhubung ? warna : '#4338ca'};"
-                                            class="w-6 h-6 rounded-full text-white text-xs font-extrabold flex items-center justify-center shrink-0">
-                                            ${i + 1}
+                                    <button type="button"
+                                        data-jodoh-kiri="${escapeHtmlText(p.kiri)}"
+                                        onclick="klikSisiKiriMenjodohkan(${index}, decodeURIComponent('${encodeURIComponent(p.kiri)}'))"
+                                        style="${sudahTerhubung ? `border-color: ${warna}; background-color: ${warna}12;` : ''}"
+                                        class="w-full text-left p-3 rounded-xl border-2 transition flex items-center justify-between gap-2.5 cursor-pointer select-none shadow-2xs
+                                        ${isSelectedKiri ? 'ring-2 ring-blue-600 border-blue-600 bg-blue-50' : (sudahTerhubung ? '' : 'border-slate-300 bg-white hover:border-indigo-400')}">
+                                        <div class="flex items-center gap-2.5 min-w-0">
+                                            <span style="background-color: ${sudahTerhubung ? warna : '#4338ca'};"
+                                                class="w-6 h-6 rounded-full text-white text-xs font-extrabold flex items-center justify-center shrink-0">
+                                                ${i + 1}
+                                            </span>
+                                            <span class="text-xs md:text-sm font-semibold text-slate-800 leading-snug break-words">
+                                                ${escapeHtmlText(p.kiri)}
+                                            </span>
+                                        </div>
+                                        <span class="w-3.5 h-3.5 rounded-full border-2 shrink-0 flex items-center justify-center"
+                                            style="border-color: ${sudahTerhubung ? warna : '#94a3b8'}; background-color: ${sudahTerhubung ? warna : '#ffffff'};">
                                         </span>
-                                        <span class="text-xs md:text-sm font-semibold text-slate-800 leading-snug break-words">
-                                            ${escapeHtmlText(p.kiri)}
-                                        </span>
-                                    </div>
-                                    <span class="w-3.5 h-3.5 rounded-full border-2 shrink-0 flex items-center justify-center"
-                                        style="border-color: ${sudahTerhubung ? warna : '#94a3b8'}; background-color: ${sudahTerhubung ? warna : '#ffffff'};">
-                                    </span>
-                                </button>
-                            `;
+                                    </button>
+                                `;
                     }).join('');
 
                     let kananHtml = kananAcak.map((kanan) => {
@@ -501,56 +660,56 @@
                         let terhubung = info !== null;
 
                         return `
-                                <button type="button"
-                                    data-jodoh-kanan="${escapeHtmlText(kanan)}"
-                                    onclick="klikSisiKananMenjodohkan(${index}, decodeURIComponent('${encodeURIComponent(kanan)}'))"
-                                    style="${terhubung ? `border-color: ${info.warna}; background-color: ${info.warna}12;` : ''}"
-                                    class="w-full text-left p-3 rounded-xl border-2 transition flex items-center justify-between gap-2.5 cursor-pointer select-none shadow-2xs
-                                    ${terhubung ? '' : 'border-slate-300 bg-white hover:border-emerald-400'}">
-                                    <span class="w-3.5 h-3.5 rounded-full border-2 shrink-0"
-                                        style="border-color: ${terhubung ? info.warna : '#94a3b8'}; background-color: ${terhubung ? info.warna : '#ffffff'};">
-                                    </span>
-                                    <span class="text-xs md:text-sm font-medium text-slate-800 leading-snug flex-1 break-words">
-                                        ${escapeHtmlText(kanan)}
-                                    </span>
-                                    ${terhubung
+                                    <button type="button"
+                                        data-jodoh-kanan="${escapeHtmlText(kanan)}"
+                                        onclick="klikSisiKananMenjodohkan(${index}, decodeURIComponent('${encodeURIComponent(kanan)}'))"
+                                        style="${terhubung ? `border-color: ${info.warna}; background-color: ${info.warna}12;` : ''}"
+                                        class="w-full text-left p-3 rounded-xl border-2 transition flex items-center justify-between gap-2.5 cursor-pointer select-none shadow-2xs
+                                        ${terhubung ? '' : 'border-slate-300 bg-white hover:border-emerald-400'}">
+                                        <span class="w-3.5 h-3.5 rounded-full border-2 shrink-0"
+                                            style="border-color: ${terhubung ? info.warna : '#94a3b8'}; background-color: ${terhubung ? info.warna : '#ffffff'};">
+                                        </span>
+                                        <span class="text-xs md:text-sm font-medium text-slate-800 leading-snug flex-1 break-words">
+                                            ${escapeHtmlText(kanan)}
+                                        </span>
+                                        ${terhubung
                                 ? `<span style="background-color: ${info.warna};" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold text-white shrink-0">#${info.no}</span>`
                                 : `<span class="text-[10px] font-semibold text-slate-400 shrink-0">Pilih</span>`
                             }
-                                </button>
-                            `;
+                                    </button>
+                                `;
                     }).join('');
 
                     containerOpsi.innerHTML = `
-                            <div class="space-y-3">
-                                <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-indigo-50 border border-indigo-200 text-xs text-indigo-900">
-                                    <span>
-                                        <i class="fa-solid fa-bezier-curve mr-1 text-indigo-600"></i>
-                                        Klik item <strong>Kiri</strong> lalu klik pasangan di <strong>Kanan</strong> untuk menarik garis penghubung.
-                                    </span>
-                                    <button type="button" onclick="resetMenjodohkan(${index})"
-                                        class="text-xs font-bold text-rose-600 hover:underline cursor-pointer shrink-0">
-                                        <i class="fa-solid fa-rotate-left"></i> Reset Tali
-                                    </button>
-                                </div>
-
-                                <div id="arena-tarik-tali-${index}" class="relative grid grid-cols-1 md:grid-cols-12 gap-4 md:gap-8 items-stretch py-1">
-                                    <svg id="svg-tali-${index}" class="hidden md:block pointer-events-none absolute inset-0 w-full h-full z-10"></svg>
-
-                                    <div class="md:col-span-5 space-y-2.5 relative z-20">
-                                        <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 px-1">Pernyataan (Kiri)</div>
-                                        ${kiriHtml}
+                                <div class="space-y-3">
+                                    <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-indigo-50 border border-indigo-200 text-xs text-indigo-900">
+                                        <span>
+                                            <i class="fa-solid fa-bezier-curve mr-1 text-indigo-600"></i>
+                                            Klik item <strong>Kiri</strong> lalu klik pasangan di <strong>Kanan</strong> untuk menarik garis penghubung.
+                                        </span>
+                                        <button type="button" onclick="resetMenjodohkan(${index})"
+                                            class="text-xs font-bold text-rose-600 hover:underline cursor-pointer shrink-0">
+                                            <i class="fa-solid fa-rotate-left"></i> Reset Tali
+                                        </button>
                                     </div>
 
-                                    <div class="hidden md:block md:col-span-2"></div>
+                                    <div id="arena-tarik-tali-${index}" class="relative grid grid-cols-1 md:grid-cols-12 gap-4 md:gap-8 items-stretch py-1">
+                                        <svg id="svg-tali-${index}" class="hidden md:block pointer-events-none absolute inset-0 w-full h-full z-10"></svg>
 
-                                    <div class="md:col-span-5 space-y-2.5 relative z-20">
-                                        <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 px-1">Pasangan Jawaban (Kanan)</div>
-                                        ${kananHtml}
+                                        <div class="md:col-span-5 space-y-2.5 relative z-20">
+                                            <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 px-1">Pernyataan (Kiri)</div>
+                                            ${kiriHtml}
+                                        </div>
+
+                                        <div class="hidden md:block md:col-span-2"></div>
+
+                                        <div class="md:col-span-5 space-y-2.5 relative z-20">
+                                            <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 px-1">Pasangan Jawaban (Kanan)</div>
+                                            ${kananHtml}
+                                        </div>
                                     </div>
                                 </div>
-                            </div>
-                        `;
+                            `;
 
                     setTimeout(() => gambarGarisMenjodohkan(index), 30);
                 }
@@ -558,14 +717,14 @@
                 else if (tipe === 'esai') {
                     let teksEsai = (typeof jawabanSiswa[index] === 'string') ? jawabanSiswa[index] : '';
                     containerOpsi.innerHTML = `
-                            <div class="space-y-2">
-                                <label class="block text-xs font-bold text-slate-700">Ketik Jawaban Uraian Anda:</label>
-                                <textarea rows="6" oninput="pilihEsai(${index}, this.value)"
-                                    placeholder="Tuliskan jawaban lengkap Anda di sini..."
-                                    class="w-full text-xs md:text-sm rounded-lg border-slate-300 bg-slate-50 p-3.5 border text-slate-900 leading-relaxed focus:bg-white focus:ring-2 focus:ring-blue-700 focus:outline-none">${escapeHtmlText(teksEsai)}</textarea>
-                                <p class="text-[11px] text-slate-400">Jawaban esai tersimpan otomatis saat Anda mengetik.</p>
-                            </div>
-                        `;
+                                <div class="space-y-2">
+                                    <label class="block text-xs font-bold text-slate-700">Ketik Jawaban Uraian Anda:</label>
+                                    <textarea rows="6" oninput="pilihEsai(${index}, this.value)"
+                                        placeholder="Tuliskan jawaban lengkap Anda di sini..."
+                                        class="w-full text-xs md:text-sm rounded-lg border-slate-300 bg-slate-50 p-3.5 border text-slate-900 leading-relaxed focus:bg-white focus:ring-2 focus:ring-blue-700 focus:outline-none">${escapeHtmlText(teksEsai)}</textarea>
+                                    <p class="text-[11px] text-slate-400">Jawaban esai tersimpan otomatis saat Anda mengetik.</p>
+                                </div>
+                            `;
                 }
                 // 3. RENDER TIPE PILIHAN GANDA (PG)
                 else {
@@ -591,19 +750,32 @@
                         let labelHuruf = ACAK_JAWABAN_AKTIF ? (hurufTampil[posIdx] || opsi.key) : opsi.key;
 
                         let html = `
-                                <label class="flex items-center gap-3.5 p-3 rounded-lg border ${borderClass} cursor-pointer transition select-none shadow-2xs">
-                                    <input type="radio" name="pilihan_jawaban" value="${escapeHtmlText(opsi.key)}" ${isChecked} onclick="pilihJawaban(${index}, decodeURIComponent('${encodeURIComponent(opsi.key)}'))" class="text-blue-700 focus:ring-blue-600 w-4 h-4 cursor-pointer">
-                                    <span class="text-xs font-bold text-slate-900 w-7 h-7 flex items-center justify-center bg-slate-100 rounded border border-slate-300 shrink-0">${escapeHtmlText(labelHuruf)}.</span>
-                                    <span class="text-xs md:text-sm text-slate-900 flex-1 leading-relaxed">${escapeHtmlText(opsi.teks)}</span>
-                                </label>
-                            `;
+                                    <label class="flex items-center gap-3.5 p-3 rounded-lg border ${borderClass} cursor-pointer transition select-none shadow-2xs">
+                                        <input type="radio" name="pilihan_jawaban" value="${escapeHtmlText(opsi.key)}" ${isChecked} onclick="pilihJawaban(${index}, decodeURIComponent('${encodeURIComponent(opsi.key)}'))" class="text-blue-700 focus:ring-blue-600 w-4 h-4 cursor-pointer">
+                                        <span class="text-xs font-bold text-slate-900 w-7 h-7 flex items-center justify-center bg-slate-100 rounded border border-slate-300 shrink-0">${escapeHtmlText(labelHuruf)}.</span>
+                                        <span class="text-xs md:text-sm text-slate-900 flex-1 leading-relaxed">${escapeHtmlText(opsi.teks)}</span>
+                                    </label>
+                                `;
                         containerOpsi.insertAdjacentHTML('beforeend', html);
                     });
                 }
 
+                const isTerakhir = (index === daftarSoal.length - 1);
                 document.getElementById('btn-sebelumnya').disabled = (index === 0);
-                document.getElementById('btn-selanjutnya').style.display = (index === daftarSoal.length - 1) ? 'none' : 'inline-flex';
+                document.getElementById('btn-selanjutnya').style.display = isTerakhir ? 'none' : 'inline-flex';
 
+                const btnSelesaiBawah = document.getElementById('btn-selesai-bawah');
+                if (btnSelesaiBawah) {
+                    if (isTerakhir) {
+                        btnSelesaiBawah.classList.remove('hidden');
+                        btnSelesaiBawah.classList.add('inline-flex');
+                    } else {
+                        btnSelesaiBawah.classList.add('hidden');
+                        btnSelesaiBawah.classList.remove('inline-flex');
+                    }
+                }
+
+                renderTabBagianSoal();
                 updateTombolNavigasi();
             }
 
@@ -697,10 +869,10 @@
                     const warna = warnaTali[idxPair % warnaTali.length];
 
                     pathsHtml += `
-                            <path d="${d}" fill="none" stroke="${warna}" stroke-width="3" stroke-linecap="round" opacity="0.9" />
-                            <circle cx="${x1}" cy="${y1}" r="4.5" fill="${warna}" />
-                            <circle cx="${x2}" cy="${y2}" r="4.5" fill="${warna}" />
-                        `;
+                                <path d="${d}" fill="none" stroke="${warna}" stroke-width="3" stroke-linecap="round" opacity="0.9" />
+                                <circle cx="${x1}" cy="${y1}" r="4.5" fill="${warna}" />
+                                <circle cx="${x2}" cy="${y2}" r="4.5" fill="${warna}" />
+                            `;
                 });
 
                 svg.setAttribute('viewBox', `0 0 ${arenaRect.width} ${arenaRect.height}`);
@@ -738,6 +910,7 @@
                 muatSoal(indexSoal);
             }
 
+            // Bebas berpindah maju maupun mundur antar PG, Menjodohkan, dan Esai kapan saja
             function gantiSoal(targetIndex) {
                 if (sedangJedaTipe) return;
                 if (targetIndex < 0 || targetIndex >= daftarSoal.length || targetIndex === indeksAktif) return;
@@ -747,7 +920,9 @@
                 const tipeAsal = normalisasiTipe(daftarSoal[indeksAktif]);
                 const tipeTujuan = normalisasiTipe(daftarSoal[targetIndex]);
 
-                if (tipeAsal !== tipeTujuan) {
+                // Tampilkan jeda petunjuk hanya jika baru pertama kali masuk tipe soal tujuan;
+                // saat kembali meneliti jawaban PG / Menjodohkan / Esai langsung pindah tanpa jeda
+                if (tipeAsal !== tipeTujuan && !tipeSudahDilihat.has(tipeTujuan)) {
                     mulaiJedaTransisiTipe(tipeTujuan, () => {
                         muatSoal(targetIndex);
                     });
@@ -758,6 +933,7 @@
 
             function mulaiJedaTransisiTipe(tipeTujuan, callbackSelesai) {
                 sedangJedaTipe = true;
+                callbackJedaAktif = callbackSelesai;
                 let sisaDetik = 15;
                 const info = PETUNJUK_TIPE[tipeTujuan] || PETUNJUK_TIPE.pg;
 
@@ -781,20 +957,33 @@
                     hitungan.textContent = Math.max(0, sisaDetik);
 
                     if (sisaDetik <= 0) {
-                        clearInterval(intervalJedaTipe);
-                        modal.classList.add('hidden');
-                        modal.classList.remove('flex');
-                        sedangJedaTipe = false;
-                        callbackSelesai();
+                        lewatiJedaTransisi();
                     }
                 }, 1000);
             }
 
+            function lewatiJedaTransisi() {
+                clearInterval(intervalJedaTipe);
+                const modal = document.getElementById('modal-transisi-tipe');
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+                sedangJedaTipe = false;
+                if (typeof callbackJedaAktif === 'function') {
+                    const cb = callbackJedaAktif;
+                    callbackJedaAktif = null;
+                    cb();
+                }
+            }
+
             function updateTombolNavigasi() {
+                let totalTerjawab = 0;
+
                 daftarSoal.forEach((_, idx) => {
                     let btn = document.getElementById(`nav-btn-${idx}`);
+                    let hasAnswer = sudahTerjawab(idx);
+                    if (hasAnswer) totalTerjawab++;
+
                     if (btn) {
-                        let hasAnswer = sudahTerjawab(idx);
                         let isRagu = raguSiswa[idx];
 
                         let baseClass = "w-full aspect-square rounded text-xs font-bold flex items-center justify-center border transition shadow-2xs cursor-pointer ";
@@ -813,11 +1002,23 @@
                         }
                     }
                 });
+
+                const badgeRingkasan = document.getElementById('ringkasan-terjawab-badge');
+                if (badgeRingkasan) {
+                    badgeRingkasan.textContent = `${totalTerjawab} / ${daftarSoal.length} Terjawab`;
+                }
             }
 
             // Timer Mundur Ujian
             let timerdetik = {{ (int) $sisaWaktuDetik }};
             const timerElement = document.getElementById('timer');
+
+            function formatSisaMenitDetik(totalDetik) {
+                const s = Math.max(0, totalDetik);
+                const menitTotal = Math.floor(s / 60);
+                const detikSisa = s % 60;
+                return `${menitTotal} Menit ${String(detikSisa).padStart(2, '0')} Detik`;
+            }
 
             function renderTimer() {
                 if (!timerElement) return;
@@ -833,6 +1034,12 @@
                 if (timerdetik <= 300) {
                     timerElement.classList.remove('text-slate-900');
                     timerElement.classList.add('text-rose-600');
+                }
+
+                // Perbarui juga teks sisa waktu pada popup konfirmasi selesai jika sedang terbuka
+                const modalWaktuEl = document.getElementById('modal-sisa-waktu-teks');
+                if (modalWaktuEl) {
+                    modalWaktuEl.textContent = formatSisaMenitDetik(timerdetik);
                 }
             }
 
@@ -857,11 +1064,14 @@
                 if (sedangSubmitSelesai) return;
 
                 let totalSoal = daftarSoal.length;
+                let terjawab = 0;
                 let belumDijawab = 0;
                 let jumlahRagu = 0;
 
                 daftarSoal.forEach((_, idx) => {
-                    if (!sudahTerjawab(idx)) {
+                    if (sudahTerjawab(idx)) {
+                        terjawab++;
+                    } else {
                         belumDijawab++;
                     }
                     if (raguSiswa[idx]) {
@@ -869,23 +1079,43 @@
                     }
                 });
 
+                document.getElementById('modal-sisa-waktu-teks').textContent = formatSisaMenitDetik(timerdetik);
+                document.getElementById('modal-jml-terjawab').textContent = terjawab;
+                document.getElementById('modal-jml-ragu').textContent = jumlahRagu;
+                document.getElementById('modal-jml-kosong').textContent = belumDijawab;
+
+                const peringatanEl = document.getElementById('modal-peringatan-belum-lengkap');
+                const btnKirimFinal = document.getElementById('btn-konfirmasi-kirim-final');
+
                 if (belumDijawab > 0 || jumlahRagu > 0) {
-                    let pesan = "Ujian belum dapat diserahkan!\n\n";
-                    if (belumDijawab > 0) {
-                        pesan += `- Masih ada ${belumDijawab} soal yang BELUM DIJAWAB / BELUM LENGKAP.\n`;
-                    }
-                    if (jumlahRagu > 0) {
-                        pesan += `- Masih ada ${jumlahRagu} soal berstatus RAGU-RAGU.\n`;
-                    }
-                    pesan += "\nSilakan lengkapi semua jawaban dan hilangkan status Ragu-Ragu terlebih dahulu.";
+                    let infoKurang = [];
+                    if (belumDijawab > 0) infoKurang.push(`${belumDijawab} soal belum dijawab/lengkap`);
+                    if (jumlahRagu > 0) infoKurang.push(`${jumlahRagu} soal masih ditandai Ragu-ragu`);
 
-                    alert(pesan);
-                    return;
+                    peringatanEl.innerHTML = `<i class="fa-solid fa-triangle-exclamation mr-1"></i> Perhatian: Masih ada <b>${infoKurang.join(' dan ')}</b>. Silakan klik tombol kuning di bawah untuk meneliti kembali jawaban Anda.`;
+                    peringatanEl.classList.remove('hidden');
+
+                    // Tetap izinkan kirim jika siswa memaksa, atau arahkan untuk meneliti terlebih dahulu
+                    btnKirimFinal.innerHTML = '<i class="fa-solid fa-paper-plane"></i> <span>Tetap Kirim Jawaban Sekarang</span>';
+                } else {
+                    peringatanEl.classList.add('hidden');
+                    btnKirimFinal.innerHTML = `<i class="fa-solid fa-paper-plane"></i> <span>Ya, Kirim Semua (${totalSoal} Soal)</span>`;
                 }
 
-                if (confirm(`Semua ${totalSoal} soal telah terjawab dengan lengkap. Apakah Anda yakin ingin mengakhiri dan mengirimkan ujian ini?`)) {
-                    kirimSinyalSelesai();
-                }
+                const modal = document.getElementById('modal-konfirmasi-selesai');
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            }
+
+            function tutupModalKonfirmasiSelesai() {
+                const modal = document.getElementById('modal-konfirmasi-selesai');
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+
+            function prosesKirimUjianFinal() {
+                tutupModalKonfirmasiSelesai();
+                kirimSinyalSelesai();
             }
 
             function hapusLocalStorage() {
