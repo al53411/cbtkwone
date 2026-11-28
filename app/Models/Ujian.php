@@ -17,6 +17,7 @@ class Ujian extends Model
         'nama_ujian',
         'kelas_id',
         'mapel_id',
+        'kode_soal',
         'waktu_mulai',
         'waktu_selesai',
         'durasi',

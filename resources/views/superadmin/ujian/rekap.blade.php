@@ -6,54 +6,73 @@
 @section('content')
     <div class="w-full space-y-6">
 
-        <!-- Header & Kontrol Rilis Nilai -->
+        <!-- Toast Notifikasi AJAX -->
+        <div id="ajaxToast"
+            class="hidden fixed bottom-5 right-5 z-50 max-w-sm p-4 rounded-2xl shadow-lg border text-xs font-semibold flex items-center gap-2.5 transition-all">
+            <i id="ajaxToastIcon" class="fa-solid fa-circle-check text-sm"></i>
+            <span id="ajaxToastText"></span>
+        </div>
+
+        <!-- Header & Kontrol Rilis Nilai + Soal -->
         <div class="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
             @if($ujian)
+                @php
+                    $nilaiDirilis = method_exists($ujian, 'isNilaiDirilis')
+                        ? $ujian->isNilaiDirilis()
+                        : (bool) ($ujian->tampilkan_nilai ?? false);
+                    $soalDibuka = method_exists($ujian, 'isSoalDitampilkan')
+                        ? $ujian->isSoalDitampilkan()
+                        : (bool) ($ujian->tampilkan_soal ?? false);
+                @endphp
                 <div>
                     <div class="flex flex-wrap items-center gap-2 mb-2">
                         <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                             <i class="fa-solid fa-book text-[10px] mr-1.5"></i> {{ $ujian->mapel->nama_mapel ?? '-' }} &bull; Kelas {{ $ujian->kelas->nama_kelas ?? '-' }}
                         </span>
 
-                        @if($ujian->isNilaiDirilis())
-                            <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
-                                <i class="fa-solid fa-lock-open text-[10px] mr-1.5"></i> Status Admin: Nilai Dirilis
-                            </span>
-                        @else
-                            <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
-                                <i class="fa-solid fa-lock text-[10px] mr-1.5"></i> Status Admin: Terkunci (Dalam Penilaian)
-                            </span>
-                        @endif
+                        <span id="badgeStatusNilai"
+                            class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold border {{ $nilaiDirilis ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-amber-50 text-amber-700 border-amber-200' }}">
+                            <i class="fa-solid {{ $nilaiDirilis ? 'fa-eye' : 'fa-eye-slash' }} text-[10px] mr-1.5"></i>
+                            <span>{{ $nilaiDirilis ? 'Nilai: Dirilis' : 'Nilai: Terkunci' }}</span>
+                        </span>
+
+                        <span id="badgeStatusSoal"
+                            class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold border {{ $soalDibuka ? 'bg-purple-50 text-purple-700 border-purple-200' : 'bg-slate-100 text-slate-600 border-slate-200' }}">
+                            <i class="fa-solid {{ $soalDibuka ? 'fa-lock-open' : 'fa-lock' }} text-[10px] mr-1.5"></i>
+                            <span>{{ $soalDibuka ? 'Soal Admin: Terbuka' : 'Soal Admin: Terkunci' }}</span>
+                        </span>
                     </div>
 
                     <h1 class="text-xl font-bold text-slate-800">{{ $ujian->nama_ujian }}</h1>
                     <p class="text-xs text-slate-500 mt-0.5">
                         Token Ujian: <b class="text-indigo-600 font-mono">{{ $ujian->token }}</b>
+                        &bull; KKM: <b class="text-slate-700">{{ number_format((float) ($ujian->kkm ?? 75), 0) }}</b>
                     </p>
                 </div>
 
-                <div class="flex flex-wrap items-center gap-2.5">
-                    <!-- Tombol Toggle Rilis / Kunci Nilai ke Menu Admin -->
-                    <form action="{{ route('superadmin.ujian.toggle-rilis', $ujian->id) }}" method="POST" class="inline-block">
-                        @csrf
-                        @method('PATCH')
-                        @if($ujian->isNilaiDirilis())
-                            <button type="submit"
-                                class="inline-flex items-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-amber-500 hover:bg-amber-600 text-white shadow-xs transition">
-                                <i class="fa-solid fa-lock"></i>
-                                <span>Kunci Nilai dari Admin</span>
-                            </button>
-                        @else
-                            <button type="submit"
-                                class="inline-flex items-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition">
-                                <i class="fa-solid fa-lock-open"></i>
-                                <span>Rilis Nilai ke Admin</span>
-                            </button>
-                        @endif
-                    </form>
+                <div class="flex flex-wrap items-center gap-2">
+                    <!-- Tombol AJAX Rilis / Kunci Nilai -->
+                    <button type="button" id="btnToggleNilai"
+                        data-url="{{ route('superadmin.ujian.toggle-rilis', $ujian->id) }}"
+                        onclick="toggleRilisNilaiAjax(this)"
+                        class="inline-flex items-center space-x-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-white shadow-xs transition cursor-pointer {{ $nilaiDirilis ? 'bg-amber-500 hover:bg-amber-600' : 'bg-blue-600 hover:bg-blue-700' }}">
+                        <i class="fa-solid {{ $nilaiDirilis ? 'fa-eye-slash' : 'fa-eye' }}"></i>
+                        <span>{{ $nilaiDirilis ? 'Kunci Nilai' : 'Rilis Nilai' }}</span>
+                    </button>
+
+                    <!-- Tombol AJAX Buka / Kunci Soal ke Admin -->
+                    @if (\Illuminate\Support\Facades\Route::has('superadmin.ujian.toggle-tampil-soal'))
+                        <button type="button" id="btnToggleSoal"
+                            data-url="{{ route('superadmin.ujian.toggle-tampil-soal', $ujian->id) }}"
+                            onclick="toggleRilisSoalAjax(this)"
+                            class="inline-flex items-center space-x-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold border transition cursor-pointer {{ $soalDibuka ? 'bg-slate-700 hover:bg-slate-800 text-white border-slate-700' : 'bg-purple-600 hover:bg-purple-700 text-white border-purple-600' }}">
+                            <i class="fa-solid {{ $soalDibuka ? 'fa-lock' : 'fa-lock-open' }}"></i>
+                            <span>{{ $soalDibuka ? 'Kunci Soal' : 'Rilis Soal ke Admin' }}</span>
+                        </button>
+                    @endif
 
                     <a href="{{ route('superadmin.ujian.rekap') }}"
-                        class="inline-flex items-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition">
+                        class="inline-flex items-center space-x-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition">
                         <i class="fa-solid fa-list"></i>
                         <span>Semua Ujian</span>
                     </a>
@@ -62,9 +81,21 @@
                 <div>
                     <h1 class="text-xl font-bold text-slate-800">Rekap Seluruh Nilai Ujian</h1>
                     <p class="text-xs text-slate-500 mt-0.5">
-                        Pilih <b>Sesi Ujian</b> pada filter di bawah untuk merilis atau mengunci tampilan nilai di menu Admin.
+                        Pilih sesi ujian di samping untuk mengatur <b>Rilis Nilai</b> dan <b>Rilis Soal</b> secara instan.
                     </p>
                 </div>
+
+                <form method="GET" action="{{ route('superadmin.ujian.rekap') }}" class="flex items-center gap-2 shrink-0">
+                    <select name="ujian_id" onchange="this.form.submit()"
+                        class="text-xs rounded-xl border-indigo-200 bg-indigo-50/70 p-2.5 text-indigo-900 font-semibold focus:bg-white focus:border-indigo-500 focus:ring-indigo-500 transition">
+                        <option value="">-- Pilih Sesi untuk Rilis Nilai / Soal --</option>
+                        @foreach ($listUjian as $u)
+                            <option value="{{ $u->id }}">
+                                {{ $u->nama_ujian }} ({{ $u->mapel->nama_mapel ?? '-' }})
+                            </option>
+                        @endforeach
+                    </select>
+                </form>
             @endif
         </div>
 
@@ -73,7 +104,6 @@
             <form method="GET" action="{{ route('superadmin.ujian.rekap') }}"
                 class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
 
-                <!-- Filter Sesi Ujian -->
                 <div>
                     <label class="block text-xs font-semibold text-slate-600 mb-1.5">Sesi Ujian</label>
                     <select name="ujian_id"
@@ -87,7 +117,6 @@
                     </select>
                 </div>
 
-                <!-- Filter Sekolah -->
                 <div>
                     <label class="block text-xs font-semibold text-slate-600 mb-1.5">Sekolah</label>
                     <select name="sekolah_id"
@@ -101,7 +130,6 @@
                     </select>
                 </div>
 
-                <!-- Filter Kelas -->
                 <div>
                     <label class="block text-xs font-semibold text-slate-600 mb-1.5">Tingkat Kelas</label>
                     <select name="kelas_id"
@@ -115,10 +143,9 @@
                     </select>
                 </div>
 
-                <!-- Tombol Aksi Filter -->
                 <div class="flex items-end space-x-2">
                     <button type="submit"
-                        class="flex-1 px-4 py-2.5 bg-slate-900 text-white font-semibold text-xs rounded-xl hover:bg-slate-800 transition">
+                        class="flex-1 px-4 py-2.5 bg-slate-900 text-white font-semibold text-xs rounded-xl hover:bg-slate-800 transition cursor-pointer">
                         <i class="fa-solid fa-filter mr-1.5"></i> Filter
                     </button>
                     <a href="{{ route('superadmin.ujian.rekap') }}"
@@ -196,8 +223,8 @@
                                 </td>
                                 <td class="py-4 px-4 text-center">
                                     @php
-                                        $ambangBatas = 75.00;
-                                        $isLulus = $item->nilai >= $ambangBatas;
+                                        $ambangBatas = (float) ($item->ujian->kkm ?? ($ujian->kkm ?? 75.00));
+                                        $isLulus = (float) $item->nilai >= $ambangBatas;
                                     @endphp
                                     @if($isLulus)
                                         <span class="px-2.5 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg text-[10px] font-bold">
@@ -227,4 +254,120 @@
         </div>
 
     </div>
+
+    <script>
+        let toastTimer = null;
+
+        function showAjaxToast(message, isError = false) {
+            const toast = document.getElementById('ajaxToast');
+            const icon = document.getElementById('ajaxToastIcon');
+            const text = document.getElementById('ajaxToastText');
+            if (!toast) return;
+
+            toast.className = 'fixed bottom-5 right-5 z-50 max-w-sm p-4 rounded-2xl shadow-lg border text-xs font-semibold flex items-center gap-2.5 transition-all ' + (
+                isError
+                    ? 'bg-rose-50 border-rose-200 text-rose-700'
+                    : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+            );
+            icon.className = isError
+                ? 'fa-solid fa-circle-exclamation text-sm'
+                : 'fa-solid fa-circle-check text-sm';
+            text.textContent = message;
+
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 3500);
+        }
+
+        async function toggleRilisNilaiAjax(btn) {
+            const url = btn.dataset.url;
+            btn.disabled = true;
+
+            try {
+                const res = await fetch(url, {
+                    method: 'PATCH',
+                    headers: {
+                        'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'Accept': 'application/json'
+                    }
+                });
+
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.message || 'Gagal memperbarui status nilai.');
+
+                const isRilis = Boolean(data.rilis);
+                const badge = document.getElementById('badgeStatusNilai');
+
+                btn.className = 'inline-flex items-center space-x-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-white shadow-xs transition cursor-pointer ' + (
+                    isRilis ? 'bg-amber-500 hover:bg-amber-600' : 'bg-blue-600 hover:bg-blue-700'
+                );
+                btn.innerHTML = isRilis
+                    ? '<i class="fa-solid fa-eye-slash"></i><span>Kunci Nilai</span>'
+                    : '<i class="fa-solid fa-eye"></i><span>Rilis Nilai</span>';
+
+                if (badge) {
+                    badge.className = 'inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold border ' + (
+                        isRilis ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-amber-50 text-amber-700 border-amber-200'
+                    );
+                    badge.innerHTML = isRilis
+                        ? '<i class="fa-solid fa-eye text-[10px] mr-1.5"></i><span>Nilai: Dirilis</span>'
+                        : '<i class="fa-solid fa-eye-slash text-[10px] mr-1.5"></i><span>Nilai: Terkunci</span>';
+                }
+
+                showAjaxToast(data.message);
+            } catch (err) {
+                showAjaxToast(err.message || 'Terjadi kesalahan jaringan.', true);
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        async function toggleRilisSoalAjax(btn) {
+            const url = btn.dataset.url;
+            btn.disabled = true;
+
+            try {
+                const res = await fetch(url, {
+                    method: 'PATCH',
+                    headers: {
+                        'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'Accept': 'application/json'
+                    }
+                });
+
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.message || 'Gagal memperbarui status soal.');
+
+                const isDibuka = Boolean(data.dibuka);
+                const badge = document.getElementById('badgeStatusSoal');
+
+                btn.className = 'inline-flex items-center space-x-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold border transition cursor-pointer ' + (
+                    isDibuka
+                        ? 'bg-slate-700 hover:bg-slate-800 text-white border-slate-700'
+                        : 'bg-purple-600 hover:bg-purple-700 text-white border-purple-600'
+                );
+                btn.innerHTML = isDibuka
+                    ? '<i class="fa-solid fa-lock"></i><span>Kunci Soal</span>'
+                    : '<i class="fa-solid fa-lock-open"></i><span>Rilis Soal ke Admin</span>';
+
+                if (badge) {
+                    badge.className = 'inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold border ' + (
+                        isDibuka ? 'bg-purple-50 text-purple-700 border-purple-200' : 'bg-slate-100 text-slate-600 border-slate-200'
+                    );
+                    badge.innerHTML = isDibuka
+                        ? '<i class="fa-solid fa-lock-open text-[10px] mr-1.5"></i><span>Soal Admin: Terbuka</span>'
+                        : '<i class="fa-solid fa-lock text-[10px] mr-1.5"></i><span>Soal Admin: Terkunci</span>';
+                }
+
+                showAjaxToast(data.message);
+            } catch (err) {
+                showAjaxToast(err.message || 'Terjadi kesalahan jaringan.', true);
+            } finally {
+                btn.disabled = false;
+            }
+        }
+    </script>
 @endsection

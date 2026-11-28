@@ -35,7 +35,9 @@ class UjianController extends Controller
         }
 
         if (!$siswa->kelas_id) {
-            return back()->withInput()->with('error', 'Data kelas siswa tidak ditemukan. Silakan hubungi proktor/admin.');
+            return redirect()->route('siswa.dashboard')
+                ->withInput()
+                ->with('error', 'Data kelas siswa tidak ditemukan. Silakan hubungi proktor/admin.');
         }
 
         $tokenInput = strtoupper(trim($request->token));
@@ -54,24 +56,32 @@ class UjianController extends Controller
         $ujian = $queryUjian->first();
 
         if (!$ujian) {
-            return back()->withInput()->with('error', 'Token ujian tidak ditemukan atau ujian tersebut bukan untuk kelas Anda.');
+            return redirect()->route('siswa.dashboard')
+                ->withInput()
+                ->with('error', 'Token ujian tidak ditemukan atau ujian tersebut bukan untuk kelas Anda.');
         }
 
         if ($ujian->status !== 'aktif') {
-            return back()->withInput()->with('error', "Ujian '{$ujian->nama_ujian}' saat ini berstatus " . strtoupper($ujian->status) . ' (belum aktif / sudah ditutup).');
+            return redirect()->route('siswa.dashboard')
+                ->withInput()
+                ->with('error', "Ujian '{$ujian->nama_ujian}' saat ini berstatus " . strtoupper($ujian->status) . ' (belum aktif / sudah ditutup).');
         }
 
         if (!empty($ujian->waktu_mulai)) {
             $waktuMulai = Carbon::parse($ujian->getRawOriginal('waktu_mulai') ?? $ujian->waktu_mulai, $this->timezone);
             if ($now->lt($waktuMulai)) {
-                return back()->withInput()->with('error', "Ujian belum dimulai. Jadwal mulai: {$waktuMulai->format('d M Y H:i')} WIB.");
+                return redirect()->route('siswa.dashboard')
+                    ->withInput()
+                    ->with('error', "Ujian belum dimulai. Jadwal mulai: {$waktuMulai->format('d M Y H:i')} WIB.");
             }
         }
 
         if (!empty($ujian->waktu_selesai)) {
             $waktuSelesai = Carbon::parse($ujian->getRawOriginal('waktu_selesai') ?? $ujian->waktu_selesai, $this->timezone);
             if ($now->gt($waktuSelesai)) {
-                return back()->withInput()->with('error', "Waktu pelaksanaan ujian sudah berakhir pada {$waktuSelesai->format('d M Y H:i')} WIB.");
+                return redirect()->route('siswa.dashboard')
+                    ->withInput()
+                    ->with('error', "Waktu pelaksanaan ujian sudah berakhir pada {$waktuSelesai->format('d M Y H:i')} WIB.");
             }
         }
 
@@ -80,7 +90,8 @@ class UjianController extends Controller
             ->first();
 
         if ($riwayat && ($riwayat->status === 'selesai' || !empty($riwayat->waktu_selesai))) {
-            return back()->withInput()->with('error', 'Anda sudah menyelesaikan sesi ujian ini.');
+            return redirect()->route('siswa.dashboard')
+                ->with('error', 'Anda sudah menyelesaikan sesi ujian ini.');
         }
 
         if (!$riwayat) {
@@ -103,20 +114,37 @@ class UjianController extends Controller
         }
 
         session(['current_ujian_id' => $ujian->id]);
+        session()->save();
 
         return redirect()->route('siswa.ujian.mulai')
             ->with('success', 'Token valid! Selamat mengerjakan.');
     }
 
-    public function mulai()
+    public function mulai(Request $request)
     {
         $this->ensureJawabanDanNilaiColumns();
 
         $siswa = Auth::guard('siswa')->user();
-        $ujianId = session('current_ujian_id');
 
         if (!$siswa) {
             return redirect()->route('siswa.login');
+        }
+
+        $ujianId = session('current_ujian_id') ?: $request->query('ujian_id');
+
+        // Fallback otomatis: jika session ter-reset saat HP pindah Mode Mobile <-> Desktop,
+        // pulihkan ujian aktif yang sedang dikerjakan siswa dari tabel nilai_ujians
+        if (!$ujianId) {
+            $sesiBerjalan = NilaiUjian::where('siswa_id', $siswa->id)
+                ->where('status', 'mengerjakan')
+                ->whereNull('waktu_selesai')
+                ->orderByDesc('id')
+                ->first();
+
+            if ($sesiBerjalan) {
+                $ujianId = $sesiBerjalan->ujian_id;
+                session(['current_ujian_id' => $ujianId]);
+            }
         }
 
         if (!$ujianId) {
@@ -125,7 +153,13 @@ class UjianController extends Controller
         }
 
         $now = Carbon::now($this->timezone);
-        $ujian = Ujian::with(['mapel', 'kelas'])->findOrFail($ujianId);
+        $ujian = Ujian::with(['mapel', 'kelas'])->find($ujianId);
+
+        if (!$ujian) {
+            session()->forget('current_ujian_id');
+            return redirect()->route('siswa.dashboard')
+                ->with('error', 'Data sesi ujian tidak ditemukan.');
+        }
 
         $pengerjaan = NilaiUjian::where('siswa_id', $siswa->id)
             ->where('ujian_id', $ujian->id)
@@ -152,6 +186,8 @@ class UjianController extends Controller
             }
             $pengerjaan = NilaiUjian::create($dataAwal);
         }
+
+        session(['current_ujian_id' => $ujian->id]);
 
         $durasiDetik = max(60, ((int) ($ujian->durasi ?? 90)) * 60);
         if (!empty($pengerjaan->waktu_mulai)) {
@@ -192,15 +228,18 @@ class UjianController extends Controller
                 : $raw;
         }
 
-        return view('siswa.ujian.mulai', compact(
-            'siswa',
-            'ujian',
-            'soals',
-            'jawabanExisting',
-            'jawabanTersimpan',
-            'pengerjaan',
-            'sisaDetik'
-        ));
+        return response()
+            ->view('siswa.ujian.mulai', compact(
+                'siswa',
+                'ujian',
+                'soals',
+                'jawabanExisting',
+                'jawabanTersimpan',
+                'pengerjaan',
+                'sisaDetik'
+            ))
+            ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+            ->header('Pragma', 'no-cache');
     }
 
     public function simpanJawaban(Request $request)
@@ -260,14 +299,12 @@ class UjianController extends Controller
 
             $jsonString = json_encode($arrJawaban, JSON_UNESCAPED_UNICODE);
 
-            // Kosongkan kolom 'jawaban' (VARCHAR 10) agar tidak terjadi Data too long
             $payloadSimpan['jawaban'] = null;
             $payloadSimpan['jawaban_teks'] = $jsonString;
             $payloadSimpan['is_benar'] = ($totalPasangan > 0 && $cocok === $totalPasangan) ? 1 : 0;
         } elseif ($tipe === 'esai') {
             $teksEsai = trim((string) ($rawJawaban ?? ''));
 
-            // Kosongkan kolom 'jawaban' (VARCHAR 10) dan simpan uraian panjang ke 'jawaban_teks'
             $payloadSimpan['jawaban'] = null;
             $payloadSimpan['jawaban_teks'] = $teksEsai;
             $payloadSimpan['is_benar'] = 0;
@@ -281,7 +318,6 @@ class UjianController extends Controller
             $payloadSimpan['is_benar'] = $isBenar;
         }
 
-        // Gunakan DB::table agar aman meskipun $fillable di model JawabanSiswa belum diperbarui
         $existing = DB::table('jawaban_siswas')
             ->where('siswa_id', $siswa->id)
             ->where('ujian_id', $ujianId)
@@ -337,6 +373,7 @@ class UjianController extends Controller
 
         $jumlahBenar = 0;
         $jumlahSalah = 0;
+        $jumlahTerjawab = 0;
 
         $totalPg = 0;
         $benarPg = 0;
@@ -351,34 +388,32 @@ class UjianController extends Controller
             $teksJawab = $jw ? trim((string) ($jw->jawaban_teks ?? $jw->jawaban ?? '')) : '';
             $terjawab = ($teksJawab !== '' && $teksJawab !== '[]' && $teksJawab !== '{}');
 
+            if ($terjawab) {
+                $jumlahTerjawab++;
+            }
+
             if ($tipe === 'menjodohkan') {
                 $totalJodoh++;
                 if ($terjawab && (int) ($jw->is_benar ?? 0) === 1) {
                     $benarJodoh++;
+                    $jumlahBenar++;
+                } else {
+                    $jumlahSalah++;
                 }
             } elseif ($tipe === 'esai') {
                 $totalEsai++;
                 if ($jw && isset($jw->skor_esai) && is_numeric($jw->skor_esai)) {
                     $skorEsaiTotal += (float) $jw->skor_esai;
+                    if ((float) $jw->skor_esai > 0) {
+                        $jumlahBenar++;
+                    } else {
+                        $jumlahSalah++;
+                    }
                 }
             } else {
                 $totalPg++;
                 if ($terjawab && (int) ($jw->is_benar ?? 0) === 1) {
                     $benarPg++;
-                }
-            }
-
-            if (!$terjawab) {
-                continue;
-            }
-
-            // Untuk esai yang belum dikoreksi, jangan langsung dianggap salah permanen
-            if ($tipe === 'esai') {
-                if ($jw && isset($jw->skor_esai) && (float) $jw->skor_esai > 0) {
-                    $jumlahBenar++;
-                }
-            } else {
-                if ((int) ($jw->is_benar ?? 0) === 1) {
                     $jumlahBenar++;
                 } else {
                     $jumlahSalah++;
@@ -386,10 +421,7 @@ class UjianController extends Controller
             }
         }
 
-        $tidakDijawab = max(0, $totalSoal - $jawabans->filter(function ($jw) {
-            $t = trim((string) ($jw->jawaban_teks ?? $jw->jawaban ?? ''));
-            return $t !== '' && $t !== '[]' && $t !== '{}';
-        })->count());
+        $tidakDijawab = max(0, $totalSoal - $jumlahTerjawab);
 
         $bobotPg    = (float) ($ujian->bobot_pg ?? 100);
         $bobotJodoh = (float) ($ujian->bobot_menjodohkan ?? 0);
@@ -440,16 +472,21 @@ class UjianController extends Controller
 
         session()->forget('current_ujian_id');
 
-        return response()->json([
-            'status'  => 'success',
-            'message' => 'Ujian selesai, nilai berhasil dihitung.',
-            'data'    => [
-                'nilai'         => $nilaiBulat,
-                'jumlah_benar'  => $jumlahBenar,
-                'jumlah_salah'  => $jumlahSalah,
-                'tidak_dijawab' => $tidakDijawab,
-            ],
-        ]);
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'status'  => 'success',
+                'message' => 'Ujian selesai, nilai berhasil dihitung.',
+                'data'    => [
+                    'nilai'         => $nilaiBulat,
+                    'jumlah_benar'  => $jumlahBenar,
+                    'jumlah_salah'  => $jumlahSalah,
+                    'tidak_dijawab' => $tidakDijawab,
+                ],
+            ]);
+        }
+
+        return redirect()->route('siswa.dashboard')
+            ->with('success', 'Ujian selesai, nilai berhasil disimpan.');
     }
 
     private function detectTipeSoal(Soal $soal): string
@@ -499,10 +536,16 @@ class UjianController extends Controller
     {
         $targetKelasId = $ujian->kelas_id ?: $kelasId;
         $tipeAktif = $this->getTipeAktifList($ujian);
+        $kodeSoalTarget = trim((string) ($ujian->kode_soal ?? ''));
 
         $querySoal = Soal::query();
 
-        if (Schema::hasColumn('soals', 'ujian_id') && Soal::where('ujian_id', $ujian->id)->exists()) {
+        if ($kodeSoalTarget !== '' && Schema::hasColumn('soals', 'kode_soal')) {
+            $querySoal->whereRaw('UPPER(TRIM(kode_soal)) = ?', [mb_strtoupper($kodeSoalTarget)]);
+            if (!empty($ujian->mapel_id)) {
+                $querySoal->where('mapel_id', $ujian->mapel_id);
+            }
+        } elseif (Schema::hasColumn('soals', 'ujian_id') && Soal::where('ujian_id', $ujian->id)->exists()) {
             $querySoal->where('ujian_id', $ujian->id);
         } else {
             $querySoal->where('mapel_id', $ujian->mapel_id)
@@ -541,7 +584,9 @@ class UjianController extends Controller
             $group = $collection->filter(fn($item) => $this->detectTipeSoal($item) === $tipe)->values();
 
             if ($isAcak) {
-                $group = $group->shuffle();
+                // Gunakan seed per ujian + siswa agar urutan soal tetap konsisten saat ganti Mode Mobile/Desktop atau refresh
+                $seed = crc32($ujian->id . '-' . $siswaId . '-' . $tipe);
+                $group = $group->shuffle($seed);
             } else {
                 $group = $group->sortBy(function ($item) {
                     return [

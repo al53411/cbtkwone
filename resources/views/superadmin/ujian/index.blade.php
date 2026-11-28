@@ -4,6 +4,17 @@
 @section('header', 'Jadwal & Monitoring Ujian')
 
 @section('content')
+    @php
+        $daftarKodeSoal = $listKodeSoal ?? (\Illuminate\Support\Facades\Schema::hasTable('soals') && \Illuminate\Support\Facades\Schema::hasColumn('soals', 'kode_soal')
+            ? \App\Models\Soal::select('kode_soal', 'mapel_id', 'kelas_id', \Illuminate\Support\Facades\DB::raw('COUNT(*) as total_soal'))
+                ->whereNotNull('kode_soal')
+                ->where('kode_soal', '!=', '')
+                ->groupBy('kode_soal', 'mapel_id', 'kelas_id')
+                ->orderBy('kode_soal', 'asc')
+                ->get()
+            : collect());
+    @endphp
+
     <div class="w-full space-y-6">
 
         <!-- Alert Notifikasi & Error Validasi -->
@@ -39,8 +50,8 @@
             <form method="GET" action="{{ route('superadmin.ujian.index') }}"
                 class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 <div>
-                    <label class="block text-xs font-semibold text-slate-600 mb-1.5">Cari Ujian / Mapel</label>
-                    <input type="text" name="search" value="{{ request('search') }}" placeholder="Nama ujian atau mapel..."
+                    <label class="block text-xs font-semibold text-slate-600 mb-1.5">Cari Ujian / Kode Soal / Mapel</label>
+                    <input type="text" name="search" value="{{ request('search') }}" placeholder="Nama ujian, kode soal, mapel..."
                         class="w-full text-xs rounded-xl border-slate-200 bg-slate-50 p-2.5 text-slate-700 focus:bg-white focus:border-blue-500 focus:ring-blue-500">
                 </div>
 
@@ -49,7 +60,7 @@
                     <select name="kelas_id"
                         class="w-full text-xs rounded-xl border-slate-200 bg-slate-50 p-2.5 text-slate-700 focus:bg-white focus:border-blue-500 focus:ring-blue-500">
                         <option value="">-- Semua Kelas --</option>
-                        @foreach ($listKelas ?? ($kelases ?? []) as $k)
+                        @foreach ($listKelas ?? ($kelases ?? ($kelass ?? [])) as $k)
                             <option value="{{ $k->id }}" @selected(request('kelas_id') == $k->id)>
                                 {{ $k->nama_kelas }}
                             </option>
@@ -87,7 +98,7 @@
             <div class="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h2 class="text-sm font-bold text-slate-800">Daftar Sesi Ujian</h2>
-                    <p class="text-xs text-slate-500">Kelola sesi ujian, buka pengaturan, pantau peserta live, lihat rekap nilai, atau hapus sesi.</p>
+                    <p class="text-xs text-slate-500">Kelola sesi ujian, atur rilis nilai ke siswa/admin, pantau peserta live, atau lihat rekap.</p>
                 </div>
 
                 <button type="button" onclick="openModalTambahSesi()"
@@ -101,25 +112,42 @@
                     <thead class="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-100">
                         <tr>
                             <th class="py-3.5 px-4 text-center w-12">No</th>
-                            <th class="py-3.5 px-4">Nama Ujian & Mapel</th>
+                            <th class="py-3.5 px-4">Nama Ujian, Mapel &amp; Kode Soal</th>
                             <th class="py-3.5 px-4">Kelas</th>
-                            <th class="py-3.5 px-4">Waktu & Durasi</th>
+                            <th class="py-3.5 px-4">Waktu &amp; Durasi</th>
                             <th class="py-3.5 px-4 text-center">Token</th>
-                            <th class="py-3.5 px-4 text-center">Status</th>
+                            <th class="py-3.5 px-4 text-center">Status &amp; Publikasi</th>
                             <th class="py-3.5 px-4 text-center">Aksi</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 font-medium">
                         @forelse ($ujians as $index => $ujianItem)
+                            @php
+                                $nilaiDirilis = method_exists($ujianItem, 'isNilaiDirilis')
+                                    ? $ujianItem->isNilaiDirilis()
+                                    : (bool) ($ujianItem->tampilkan_nilai ?? false);
+                                $soalDibuka = (bool) ($ujianItem->tampilkan_soal ?? false);
+                            @endphp
                             <tr class="hover:bg-slate-50/60 transition">
                                 <td class="py-3.5 px-4 text-center font-bold text-slate-400">
                                     {{ $ujians->firstItem() + $index }}
                                 </td>
                                 <td class="py-3.5 px-4">
                                     <span class="font-bold text-slate-800 block">{{ $ujianItem->nama_ujian }}</span>
-                                    <span class="text-[11px] text-emerald-600 font-semibold">
-                                        <i class="fa-solid fa-book-open mr-1"></i>{{ $ujianItem->mapel->nama_mapel ?? '-' }}
-                                    </span>
+                                    <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                                        <span class="text-[11px] text-emerald-600 font-semibold">
+                                            <i class="fa-solid fa-book-open mr-1"></i>{{ $ujianItem->mapel->nama_mapel ?? '-' }}
+                                        </span>
+                                        @if(!empty($ujianItem->kode_soal))
+                                            <span class="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 font-mono text-[10px] font-bold">
+                                                <i class="fa-solid fa-tag mr-1"></i>{{ $ujianItem->kode_soal }}
+                                            </span>
+                                        @else
+                                            <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10px]">
+                                                Semua Soal Mapel
+                                            </span>
+                                        @endif
+                                    </div>
                                 </td>
                                 <td class="py-3.5 px-4">
                                     <span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-semibold">
@@ -133,7 +161,7 @@
                                             &ndash; {{ \Carbon\Carbon::parse($ujianItem->waktu_selesai)->format('H:i') }}
                                         @endif
                                     </div>
-                                    <div>Durasi: <b class="text-slate-700">{{ $ujianItem->durasi }} Menit</b></div>
+                                    <div>Durasi: <b class="text-slate-700">{{ $ujianItem->durasi }} Menit</b> &bull; KKM: <b class="text-slate-700">{{ number_format((float) ($ujianItem->kkm ?? 75), 0) }}</b></div>
                                 </td>
                                 <td class="py-3.5 px-4 text-center">
                                     <span class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 font-mono font-bold tracking-wider">
@@ -141,38 +169,67 @@
                                     </span>
                                 </td>
                                 <td class="py-3.5 px-4 text-center">
-                                    @if ($ujianItem->status === 'aktif')
-                                        <span class="inline-flex items-center px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
-                                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1.5 animate-ping"></span> AKTIF
-                                        </span>
-                                    @elseif ($ujianItem->status === 'selesai')
-                                        <span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-bold">
-                                            SELESAI
-                                        </span>
-                                    @else
-                                        <span class="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-bold">
-                                            DRAFT
-                                        </span>
-                                    @endif
+                                    <div class="flex flex-col items-center gap-1.5">
+                                        @if ($ujianItem->status === 'aktif')
+                                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1.5 animate-ping"></span> AKTIF
+                                            </span>
+                                        @elseif ($ujianItem->status === 'selesai')
+                                            <span class="px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-bold">
+                                                SELESAI
+                                            </span>
+                                        @else
+                                            <span class="px-2.5 py-0.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-bold">
+                                                DRAFT
+                                            </span>
+                                        @endif
+
+                                        <!-- Tombol Toggle Tampilkan / Kunci Nilai -->
+                                        @if (\Illuminate\Support\Facades\Route::has('superadmin.ujian.toggle-rilis'))
+                                            <form method="POST" action="{{ route('superadmin.ujian.toggle-rilis', $ujianItem->id) }}">
+                                                @csrf
+                                                @method('PATCH')
+                                                <button type="submit"
+                                                    class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer {{ $nilaiDirilis ? 'bg-blue-600 text-white border-blue-600 hover:bg-blue-700' : 'bg-slate-100 text-slate-600 border-slate-300 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-300' }}"
+                                                    title="{{ $nilaiDirilis ? 'Klik untuk menyembunyikan nilai dari Siswa & Admin' : 'Klik untuk menampilkan/merilis nilai ke Siswa & Admin' }}">
+                                                    <i class="fa-solid {{ $nilaiDirilis ? 'fa-eye' : 'fa-eye-slash' }}"></i>
+                                                    <span>{{ $nilaiDirilis ? 'Nilai Tampil' : 'Nilai Terkunci' }}</span>
+                                                </button>
+                                            </form>
+                                        @endif
+                                    </div>
                                 </td>
                                 <td class="py-3.5 px-4">
                                     <div class="flex flex-wrap items-center justify-center gap-1.5">
                                         <a href="{{ route('superadmin.ujian.edit', $ujianItem->id) }}"
-                                            class="inline-flex items-center px-3 py-1.5 bg-amber-50 hover:bg-amber-500 text-amber-700 hover:text-white border border-amber-200 rounded-lg text-xs font-semibold transition gap-1.5"
+                                            class="inline-flex items-center px-2.5 py-1.5 bg-amber-50 hover:bg-amber-500 text-amber-700 hover:text-white border border-amber-200 rounded-lg text-xs font-semibold transition gap-1"
                                             title="Pengaturan Ujian">
                                             <i class="fa-solid fa-sliders"></i> Settings
                                         </a>
 
+                                        @if (\Illuminate\Support\Facades\Route::has('superadmin.ujian.toggle-tampil-soal'))
+                                            <form method="POST" action="{{ route('superadmin.ujian.toggle-tampil-soal', $ujianItem->id) }}" class="inline">
+                                                @csrf
+                                                @method('PATCH')
+                                                <button type="submit"
+                                                    class="inline-flex items-center px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition gap-1 cursor-pointer {{ $soalDibuka ? 'bg-purple-600 text-white border-purple-600 hover:bg-purple-700' : 'bg-purple-50 hover:bg-purple-600 text-purple-700 hover:text-white border-purple-200' }}"
+                                                    title="{{ $soalDibuka ? 'Soal terbuka untuk Admin Sekolah (klik untuk mengunci)' : 'Kunci soal dari Admin Sekolah (klik untuk membuka)' }}">
+                                                    <i class="fa-solid {{ $soalDibuka ? 'fa-lock-open' : 'fa-lock' }}"></i>
+                                                    <span>{{ $soalDibuka ? 'Soal Dibuka' : 'Soal Dikunci' }}</span>
+                                                </button>
+                                            </form>
+                                        @endif
+
                                         @if (\Illuminate\Support\Facades\Route::has('admin.ujian.monitoring'))
                                             <a href="{{ route('admin.ujian.monitoring', $ujianItem->id) }}"
-                                                class="inline-flex items-center px-3 py-1.5 bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 rounded-lg text-xs font-semibold transition gap-1.5"
+                                                class="inline-flex items-center px-2.5 py-1.5 bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 rounded-lg text-xs font-semibold transition gap-1"
                                                 title="Monitoring Peserta Live">
                                                 <i class="fa-solid fa-desktop"></i> Monitoring
                                             </a>
                                         @endif
 
                                         <a href="{{ route('superadmin.ujian.rekap', ['ujian_id' => $ujianItem->id]) }}"
-                                            class="inline-flex items-center px-3 py-1.5 bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 rounded-lg text-xs font-semibold transition gap-1.5"
+                                            class="inline-flex items-center px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 rounded-lg text-xs font-semibold transition gap-1"
                                             title="Lihat Rekap Nilai">
                                             <i class="fa-solid fa-chart-column"></i> Rekap
                                         </a>
@@ -183,7 +240,7 @@
                                             @csrf
                                             @method('DELETE')
                                             <button type="submit"
-                                                class="inline-flex items-center px-3 py-1.5 bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 rounded-lg text-xs font-semibold transition gap-1.5 cursor-pointer"
+                                                class="inline-flex items-center px-2.5 py-1.5 bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 rounded-lg text-xs font-semibold transition gap-1 cursor-pointer"
                                                 title="Hapus Sesi Ujian">
                                                 <i class="fa-solid fa-trash-can"></i> Hapus
                                             </button>
@@ -216,7 +273,7 @@
             <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white z-10">
                 <div>
                     <h3 class="text-sm font-bold text-slate-800">Tambah Sesi Ujian Baru</h3>
-                    <p class="text-[11px] text-slate-500">Atur jadwal, mapel, kelas, token, tipe soal, bobot (100%), dan KKM.</p>
+                    <p class="text-[11px] text-slate-500">Atur jadwal, mapel, paket kode soal, kelas, token, bobot (100%), dan KKM.</p>
                 </div>
                 <button type="button" onclick="closeModalTambahSesi()"
                     class="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition cursor-pointer">
@@ -237,7 +294,7 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                         <label class="block font-semibold text-slate-700 mb-1">Mata Pelajaran <span class="text-rose-500">*</span></label>
-                        <select name="mapel_id" required
+                        <select id="selectMapelModal" name="mapel_id" required onchange="filterPaketKodeSoal()"
                             class="w-full rounded-xl border-slate-200 bg-slate-50 p-2.5 text-slate-700 focus:bg-white focus:border-blue-500 focus:ring-blue-500">
                             <option value="">-- Pilih Mapel --</option>
                             @foreach ($listMapel ?? ($mapels ?? []) as $m)
@@ -253,13 +310,34 @@
                         <select name="kelas_id" required
                             class="w-full rounded-xl border-slate-200 bg-slate-50 p-2.5 text-slate-700 focus:bg-white focus:border-blue-500 focus:ring-blue-500">
                             <option value="">-- Pilih Kelas --</option>
-                            @foreach ($listKelas ?? ($kelases ?? []) as $k)
+                            @foreach ($listKelas ?? ($kelases ?? ($kelass ?? [])) as $k)
                                 <option value="{{ $k->id }}" @selected(old('kelas_id') == $k->id)>
                                     {{ $k->nama_kelas }}
                                 </option>
                             @endforeach
                         </select>
                     </div>
+                </div>
+
+                <!-- Pilihan Paket Kode Soal Spesifik -->
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">
+                        Paket / Kode Soal <span class="text-indigo-600 font-normal">(Disarankan)</span>
+                    </label>
+                    <select id="selectKodeSoalModal" name="kode_soal"
+                        class="w-full rounded-xl border-slate-200 bg-slate-50 p-2.5 text-slate-700 focus:bg-white focus:border-blue-500 focus:ring-blue-500">
+                        <option value="">-- Semua Soal pada Mapel Ini --</option>
+                        @foreach ($daftarKodeSoal as $paket)
+                            <option value="{{ $paket->kode_soal }}"
+                                data-mapel-id="{{ $paket->mapel_id }}"
+                                @selected(old('kode_soal') == $paket->kode_soal)>
+                                {{ $paket->kode_soal }} ({{ $paket->total_soal }} Soal)
+                            </option>
+                        @endforeach
+                    </select>
+                    <p class="text-[11px] text-slate-500 mt-1">
+                        Pilih kode soal spesifik (misalnya <b>PAI-KLS6-LAT</b>) agar soal paket lain atau soal baru pada mapel yang sama tidak ikut tercampur.
+                    </p>
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -318,7 +396,7 @@
                 <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
                     <div class="flex items-center justify-between">
                         <span class="text-[11px] font-bold uppercase tracking-wider text-slate-600">
-                            <i class="fa-solid fa-sliders mr-1 text-indigo-600"></i> Tipe Soal & Bobot Nilai (Total 100%)
+                            <i class="fa-solid fa-sliders mr-1 text-indigo-600"></i> Tipe Soal &amp; Bobot Nilai (Total 100%)
                         </span>
                         <span id="modalTotalBobot" class="text-[11px] font-bold text-slate-700">Total: 100%</span>
                     </div>
@@ -370,6 +448,12 @@
                                 class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
                             <span>Acak pilihan jawaban</span>
                         </label>
+
+                        <label class="inline-flex items-center gap-2 text-blue-700 font-semibold cursor-pointer">
+                            <input type="checkbox" name="tampilkan_nilai" value="1" @checked(old('tampilkan_nilai'))
+                                class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                            <span>Tampilkan nilai ke siswa &amp; admin</span>
+                        </label>
                     </div>
                 </div>
 
@@ -394,6 +478,31 @@
     </div>
 
     <script>
+        function filterPaketKodeSoal() {
+            const mapelEl = document.getElementById('selectMapelModal');
+            const kodeEl = document.getElementById('selectKodeSoalModal');
+            if (!mapelEl || !kodeEl) return;
+
+            const selectedMapel = mapelEl.value;
+            const options = kodeEl.querySelectorAll('option[data-mapel-id]');
+
+            options.forEach(opt => {
+                const optMapel = opt.getAttribute('data-mapel-id');
+                if (!selectedMapel || optMapel === String(selectedMapel)) {
+                    opt.hidden = false;
+                    opt.disabled = false;
+                } else {
+                    opt.hidden = true;
+                    opt.disabled = true;
+                }
+            });
+
+            const currentOpt = kodeEl.options[kodeEl.selectedIndex];
+            if (currentOpt && currentOpt.disabled) {
+                kodeEl.value = '';
+            }
+        }
+
         function openModalTambahSesi() {
             const modal = document.getElementById('modalTambahSesi');
             modal.classList.remove('hidden');
@@ -403,6 +512,7 @@
             if (!tokenInput.value.trim()) {
                 generateTokenUjian();
             }
+            filterPaketKodeSoal();
             hitungModalBobot();
         }
 

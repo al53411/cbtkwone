@@ -48,7 +48,7 @@
             <div>
                 <div class="flex items-center gap-2 text-xs text-slate-400 mb-1">
                     <a href="{{ route('superadmin.ujian.index') }}" class="hover:text-blue-600 transition font-medium">
-                        <i class="fa-solid fa-calendar-days mr-1"></i> Jadwal & Monitoring Ujian
+                        <i class="fa-solid fa-calendar-days mr-1"></i> Jadwal &amp; Monitoring Ujian
                     </a>
                     <span>/</span>
                     <span class="text-slate-600 font-semibold">Pengaturan Ujian</span>
@@ -129,9 +129,10 @@
                         <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-4">
                             <div class="border-b border-slate-100 pb-3">
                                 <h3 class="text-sm font-bold text-slate-800 flex items-center gap-2">
-                                    <i class="fa-solid fa-clock text-blue-600"></i> Informasi Sesi & Jadwal
+                                    <i class="fa-solid fa-clock text-blue-600"></i> Informasi Sesi &amp; Jadwal
                                 </h3>
-                                <p class="text-xs text-slate-500 mt-0.5">Atur nama sesi, mata pelajaran, kelas sasaran, waktu
+                                <p class="text-xs text-slate-500 mt-0.5">Atur nama sesi, mata pelajaran, paket kode soal, kelas
+                                    sasaran, waktu
                                     pelaksanaan, dan durasi.</p>
                             </div>
 
@@ -147,7 +148,7 @@
                                 <div>
                                     <label class="block font-semibold text-slate-700 mb-1.5">Mata Pelajaran <span
                                             class="text-rose-500">*</span></label>
-                                    <select name="mapel_id" required
+                                    <select id="selectMapelEdit" name="mapel_id" required onchange="filterPaketKodeSoalEdit()"
                                         class="w-full rounded-xl border-slate-200 bg-slate-50 p-2.5 text-slate-700 focus:bg-white focus:border-blue-500 focus:ring-blue-500">
                                         <option value="">-- Pilih Mata Pelajaran --</option>
                                         @foreach ($listMapel ?? ($mapels ?? []) as $m)
@@ -164,12 +165,32 @@
                                     <select name="kelas_id" required
                                         class="w-full rounded-xl border-slate-200 bg-slate-50 p-2.5 text-slate-700 focus:bg-white focus:border-blue-500 focus:ring-blue-500">
                                         <option value="">-- Pilih Kelas --</option>
-                                        @foreach ($listKelas ?? ($kelases ?? []) as $k)
+                                        @foreach ($listKelas ?? ($kelases ?? ($kelass ?? [])) as $k)
                                             <option value="{{ $k->id }}" @selected(old('kelas_id', $ujianItem->kelas_id) == $k->id)>
                                                 {{ $k->nama_kelas }}
                                             </option>
                                         @endforeach
                                     </select>
+                                </div>
+
+                                <div class="sm:col-span-2">
+                                    <label class="block font-semibold text-slate-700 mb-1.5">
+                                        Paket / Kode Soal <span class="text-indigo-600 font-normal">(Disarankan)</span>
+                                    </label>
+                                    <select id="selectKodeSoalEdit" name="kode_soal"
+                                        class="w-full rounded-xl border-slate-200 bg-slate-50 p-2.5 text-slate-700 focus:bg-white focus:border-blue-500 focus:ring-blue-500">
+                                        <option value="">-- Semua Soal pada Mapel Ini --</option>
+                                        @foreach ($listKodeSoal ?? [] as $paket)
+                                            <option value="{{ $paket->kode_soal }}" data-mapel-id="{{ $paket->mapel_id }}"
+                                                @selected(old('kode_soal', $ujianItem->kode_soal) == $paket->kode_soal)>
+                                                {{ $paket->kode_soal }} ({{ $paket->total_soal }} Soal)
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                    <p class="text-[11px] text-slate-500 mt-1">
+                                        Pilih paket kode soal spesifik agar butir soal tidak tercampur dengan paket lain pada
+                                        mapel yang sama.
+                                    </p>
                                 </div>
 
                                 <div>
@@ -219,7 +240,8 @@
                             <div class="border-b border-slate-100 pb-3 flex flex-wrap items-center justify-between gap-2">
                                 <div>
                                     <h3 class="text-sm font-bold text-slate-800 flex items-center gap-2">
-                                        <i class="fa-solid fa-sliders text-indigo-600"></i> Tipe Soal, Bobot Nilai & Pengacakan
+                                        <i class="fa-solid fa-sliders text-indigo-600"></i> Tipe Soal, Bobot Nilai &amp;
+                                        Pengacakan
                                     </h3>
                                     <p class="text-xs text-slate-500 mt-0.5">Total bobot tipe soal aktif harus berjumlah tepat
                                         100%.</p>
@@ -334,7 +356,7 @@
                         <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-4 text-xs">
                             <div class="border-b border-slate-100 pb-3">
                                 <h3 class="text-sm font-bold text-slate-800 flex items-center gap-2">
-                                    <i class="fa-solid fa-key text-amber-500"></i> Token & Status Sesi
+                                    <i class="fa-solid fa-key text-amber-500"></i> Token &amp; Status Sesi
                                 </h3>
                                 <p class="text-xs text-slate-500 mt-0.5">Kelola token akses peserta dan status aktif ujian.</p>
                             </div>
@@ -389,7 +411,7 @@
 
                                 <a href="{{ route('superadmin.ujian.index') }}"
                                     class="w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs transition inline-flex items-center justify-center gap-2">
-                                    Batal & Kembali ke Daftar
+                                    Batal &amp; Kembali ke Daftar
                                 </a>
                             </div>
                         </div>
@@ -406,6 +428,31 @@
     </div>
 
     <script>
+        function filterPaketKodeSoalEdit() {
+            const mapelEl = document.getElementById('selectMapelEdit');
+            const kodeEl = document.getElementById('selectKodeSoalEdit');
+            if (!mapelEl || !kodeEl) return;
+
+            const selectedMapel = mapelEl.value;
+            const options = kodeEl.querySelectorAll('option[data-mapel-id]');
+
+            options.forEach(opt => {
+                const optMapel = opt.getAttribute('data-mapel-id');
+                if (!selectedMapel || optMapel === String(selectedMapel)) {
+                    opt.hidden = false;
+                    opt.disabled = false;
+                } else {
+                    opt.hidden = true;
+                    opt.disabled = true;
+                }
+            });
+
+            const currentOpt = kodeEl.options[kodeEl.selectedIndex];
+            if (currentOpt && currentOpt.disabled) {
+                kodeEl.value = '';
+            }
+        }
+
         function hitungTotalBobot() {
             const pg = parseInt(document.getElementById('bobot_pg')?.value || '0', 10) || 0;
             const jodoh = parseInt(document.getElementById('bobot_menjodohkan')?.value || '0', 10) || 0;
@@ -479,6 +526,9 @@
             });
         }
 
-        document.addEventListener('DOMContentLoaded', hitungTotalBobot);
+        document.addEventListener('DOMContentLoaded', function () {
+            hitungTotalBobot();
+            filterPaketKodeSoalEdit();
+        });
     </script>
 @endsection

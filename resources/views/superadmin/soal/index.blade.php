@@ -15,9 +15,16 @@
             </div>
 
             <div class="flex items-center gap-2 shrink-0 overflow-x-auto pb-1 lg:pb-0">
+                <!-- Tombol Hapus Paket / Semua Soal -->
+                <button type="button" onclick="document.getElementById('modal-hapus-massal').classList.remove('hidden')"
+                    class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-300 whitespace-nowrap shrink-0 transition duration-150 cursor-pointer">
+                    <i class="fa-solid fa-trash-can text-sm"></i>
+                    <span>Hapus Paket / Semua</span>
+                </button>
+
                 <!-- Tombol Pemicu Modal Upload Gambar Soal -->
                 <button type="button" onclick="document.getElementById('modal-upload-gambar').classList.remove('hidden')"
-                    class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-blue-700 bg-blue-100 hover:bg-blue-200 border border-blue-300 whitespace-nowrap shrink-0 transition duration-150">
+                    class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-blue-700 bg-blue-100 hover:bg-blue-200 border border-blue-300 whitespace-nowrap shrink-0 transition duration-150 cursor-pointer">
                     <i class="fa-solid fa-image text-sm"></i>
                     <span>Upload Gambar Soal</span>
                 </button>
@@ -35,6 +42,23 @@
                 </a>
             </div>
         </div>
+
+        <!-- Alert Notifikasi -->
+        @if (session('success'))
+            <div
+                class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold flex items-center gap-2">
+                <i class="fa-solid fa-circle-check text-sm"></i>
+                <span>{{ session('success') }}</span>
+            </div>
+        @endif
+
+        @if (session('error'))
+            <div
+                class="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
+                <i class="fa-solid fa-circle-exclamation text-sm"></i>
+                <span>{{ session('error') }}</span>
+            </div>
+        @endif
 
         <!-- Ringkasan Statistik (5 Kartu: Paket, PG, Menjodohkan, Esai, Mapel) -->
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
@@ -97,7 +121,21 @@
         <!-- Filter & Pencarian -->
         <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-4">
             <form method="GET" action="{{ route('superadmin.soal.index') }}"
-                class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+
+                <!-- Filter Paket Kode Soal -->
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1.5">Paket / Kode Soal</label>
+                    <select name="kode_soal"
+                        class="w-full text-xs rounded-xl border-slate-200 bg-slate-50 p-2.5 text-slate-700 focus:bg-white focus:border-emerald-500 focus:ring-emerald-500 transition">
+                        <option value="">-- Semua Paket --</option>
+                        @foreach ($kodeSoals ?? [] as $kode)
+                            <option value="{{ $kode }}" @selected(request('kode_soal') == $kode)>
+                                {{ $kode }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
 
                 <!-- Filter Mata Pelajaran -->
                 <div>
@@ -141,10 +179,9 @@
 
                 <!-- Search Keyword -->
                 <div>
-                    <label class="block text-xs font-semibold text-slate-600 mb-1.5">Cari Kode / Pertanyaan</label>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1.5">Cari Pertanyaan</label>
                     <div class="relative">
-                        <input type="text" name="search" value="{{ request('search') }}"
-                            placeholder="Cari isi soal atau kode..."
+                        <input type="text" name="search" value="{{ request('search') }}" placeholder="Kata kunci soal..."
                             class="w-full text-xs rounded-xl border-slate-200 bg-slate-50 pl-9 pr-3 py-2.5 text-slate-700 focus:bg-white focus:border-emerald-500 focus:ring-emerald-500 transition">
                         <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 text-slate-400 text-xs"></i>
                     </div>
@@ -153,7 +190,7 @@
                 <!-- Action Button Filter -->
                 <div class="flex items-end space-x-2">
                     <button type="submit"
-                        class="flex-1 px-4 py-2.5 bg-slate-900 text-white font-semibold text-xs rounded-xl hover:bg-slate-800 transition">
+                        class="flex-1 px-4 py-2.5 bg-slate-900 text-white font-semibold text-xs rounded-xl hover:bg-slate-800 transition cursor-pointer">
                         <i class="fa-solid fa-filter mr-1.5"></i> Filter
                     </button>
                     <a href="{{ route('superadmin.soal.index') }}"
@@ -168,24 +205,41 @@
 
         <!-- Tabel Master Bank Soal -->
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-            <div class="p-5 border-b border-slate-100 flex items-center justify-between">
-                <h2 class="text-sm font-bold text-slate-800">Daftar Butir Bank Soal</h2>
+            <div class="p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <h2 class="text-sm font-bold text-slate-800">Daftar Butir Bank Soal</h2>
+                    <button type="button" id="btn-hapus-terpilih" onclick="submitBulkDelete()"
+                        class="hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition cursor-pointer">
+                        <i class="fa-solid fa-trash-can"></i>
+                        <span>Hapus Terpilih (<span id="count-terpilih">0</span>)</span>
+                    </button>
+                </div>
                 <span class="text-xs text-slate-500">
                     Menampilkan <b>{{ $soals->firstItem() ?? 0 }}</b> - <b>{{ $soals->lastItem() ?? 0 }}</b> dari
                     <b>{{ $soals->total() }}</b> soal
                 </span>
             </div>
 
+            <form id="form-bulk-delete" action="{{ route('superadmin.soal.bulk-destroy') }}" method="POST" class="hidden">
+                @csrf
+                @method('DELETE')
+                <div id="bulk-delete-inputs"></div>
+            </form>
+
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-xs text-slate-600">
                     <thead
                         class="bg-slate-50/80 text-slate-500 uppercase tracking-wider font-semibold border-b border-slate-100">
                         <tr>
-                            <th class="py-3.5 px-4 text-center w-12">No</th>
-                            <th class="py-3.5 px-4">Kode & Pertanyaan Soal</th>
+                            <th class="py-3.5 px-3 text-center w-10">
+                                <input type="checkbox" id="check-all-soal" onchange="toggleAllSoal(this)"
+                                    class="rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer">
+                            </th>
+                            <th class="py-3.5 px-3 text-center w-12">No</th>
+                            <th class="py-3.5 px-4">Kode &amp; Pertanyaan Soal</th>
                             <th class="py-3.5 px-4">Mata Pelajaran</th>
                             <th class="py-3.5 px-4">Kelas</th>
-                            <th class="py-3.5 px-4 text-center">Tipe & Detail</th>
+                            <th class="py-3.5 px-4 text-center">Tipe &amp; Detail</th>
                             <th class="py-3.5 px-4 text-center w-36">Aksi</th>
                         </tr>
                     </thead>
@@ -203,7 +257,12 @@
                                 $jumlahPasangan = is_array($pasanganList) ? count($pasanganList) : 0;
                             @endphp
                             <tr class="hover:bg-slate-50/50 transition">
-                                <td class="py-4 px-4 text-center font-bold text-slate-400">
+                                <td class="py-4 px-3 text-center">
+                                    <input type="checkbox" value="{{ $item->id }}" onchange="updateBulkDeleteButton()"
+                                        class="check-item-soal rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer">
+                                </td>
+
+                                <td class="py-4 px-3 text-center font-bold text-slate-400">
                                     {{ $soals->firstItem() + $index }}
                                 </td>
 
@@ -271,7 +330,7 @@
                                 <td class="py-4 px-4 text-center space-x-1">
                                     <button type="button" data-soal="{{ base64_encode(json_encode($item)) }}"
                                         onclick="previewSoal(this)"
-                                        class="p-2 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 transition inline-block"
+                                        class="p-2 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 transition inline-block cursor-pointer"
                                         title="Lihat Detail Soal">
                                         <i class="fa-solid fa-eye"></i>
                                     </button>
@@ -282,7 +341,7 @@
                                         <i class="fa-solid fa-pen"></i>
                                     </a>
                                     <button type="button" onclick="confirmDelete({{ $item->id }})"
-                                        class="p-2 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 transition inline-block"
+                                        class="p-2 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 transition inline-block cursor-pointer"
                                         title="Hapus Soal">
                                         <i class="fa-solid fa-trash-can"></i>
                                     </button>
@@ -296,7 +355,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="6" class="py-8 text-center text-slate-400 font-medium">
+                                <td colspan="7" class="py-8 text-center text-slate-400 font-medium">
                                     <i class="fa-solid fa-folder-open text-3xl mb-2 block text-slate-300"></i>
                                     Belum ada data soal yang ditemukan.
                                 </td>
@@ -315,6 +374,86 @@
 
     </div>
 
+    <!-- MODAL HAPUS PAKET / SEMUA SOAL -->
+    <div id="modal-hapus-massal"
+        class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-2xl shadow-xl w-full max-w-lg overflow-hidden transform transition-all">
+            <div class="bg-rose-50 px-6 py-4 border-b border-rose-100 flex items-center justify-between">
+                <div class="flex items-center gap-2 text-rose-700 font-bold text-sm">
+                    <i class="fa-solid fa-triangle-exclamation text-base"></i>
+                    <span>Hapus Paket Soal / Reset Bank Soal</span>
+                </div>
+                <button type="button" onclick="document.getElementById('modal-hapus-massal').classList.add('hidden')"
+                    class="text-rose-400 hover:text-rose-600 cursor-pointer">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <div class="p-6 space-y-6 text-xs">
+                <!-- OPSI A: HAPUS PER PAKET / KODE SOAL -->
+                <form action="{{ route('superadmin.soal.destroy-by-kode') }}" method="POST"
+                    onsubmit="return confirm('Yakin ingin menghapus seluruh butir soal pada paket kode soal yang dipilih?')"
+                    class="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-3">
+                    @csrf
+                    @method('DELETE')
+
+                    <div>
+                        <h4 class="font-bold text-slate-800 text-sm">1. Hapus Berdasarkan Paket / Kode Soal</h4>
+                        <p class="text-slate-500 mt-0.5">Menghapus semua butir soal dan gambar pada 1 kode paket tertentu.
+                        </p>
+                    </div>
+
+                    <div>
+                        <select name="kode_soal" required
+                            class="w-full text-xs rounded-xl border-slate-300 bg-white p-2.5 text-slate-700 focus:border-rose-500 focus:ring-rose-500">
+                            <option value="">-- Pilih Paket / Kode Soal yang Akan Dihapus --</option>
+                            @foreach ($kodeSoals ?? [] as $kode)
+                                <option value="{{ $kode }}">{{ $kode }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <button type="submit"
+                        class="w-full py-2.5 px-4 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold transition inline-flex items-center justify-center gap-1.5 cursor-pointer">
+                        <i class="fa-solid fa-folder-minus"></i>
+                        <span>Hapus Paket Soal Terpilih</span>
+                    </button>
+                </form>
+
+                <!-- OPSI B: HAPUS SELURUH BANK SOAL -->
+                <form id="form-hapus-semua-soal" action="{{ route('superadmin.soal.destroy-all') }}" method="POST"
+                    onsubmit="return validasiHapusSemua()"
+                    class="p-4 rounded-xl border border-rose-200 bg-rose-50/60 space-y-3">
+                    @csrf
+                    @method('DELETE')
+
+                    <div>
+                        <h4 class="font-bold text-rose-800 text-sm">2. Hapus SEMUA Soal di Database</h4>
+                        <p class="text-rose-700/80 mt-0.5">
+                            Tindakan ini akan mengosongkan <b>seluruh butir soal</b> beserta file gambarnya secara permanen.
+                        </p>
+                    </div>
+
+                    <div>
+                        <label class="block font-semibold text-rose-900 mb-1">
+                            Ketik <span class="font-mono bg-white px-1.5 py-0.5 rounded border border-rose-300">HAPUS
+                                SEMUA</span> untuk konfirmasi:
+                        </label>
+                        <input type="text" id="input-konfirmasi-hapus-semua" placeholder="Ketik HAPUS SEMUA"
+                            autocomplete="off"
+                            class="w-full uppercase font-mono text-xs rounded-xl border-rose-300 bg-white p-2.5 text-rose-900 focus:border-rose-600 focus:ring-rose-600">
+                    </div>
+
+                    <button type="submit"
+                        class="w-full py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold transition inline-flex items-center justify-center gap-1.5 cursor-pointer">
+                        <i class="fa-solid fa-trash-can"></i>
+                        <span>Kosongkan &amp; Hapus Semua Soal</span>
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
     <!-- MODAL PREVIEW (DETAIL SOAL PG, MENJODOHKAN, & ESAI) -->
     <div id="modal-preview-soal"
         class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
@@ -331,7 +470,7 @@
                     <span id="preview-kode-soal" class="text-xs font-mono text-indigo-600 font-bold mt-1">SOAL-XXX</span>
                 </div>
                 <button type="button" onclick="document.getElementById('modal-preview-soal').classList.add('hidden')"
-                    class="text-slate-400 hover:text-slate-600">
+                    class="text-slate-400 hover:text-slate-600 cursor-pointer">
                     <i class="fa-solid fa-xmark text-xl"></i>
                 </button>
             </div>
@@ -411,7 +550,7 @@
             <!-- Modal Footer -->
             <div class="bg-slate-50 px-6 py-4 border-t border-slate-100 flex justify-end shrink-0">
                 <button type="button" onclick="document.getElementById('modal-preview-soal').classList.add('hidden')"
-                    class="px-5 py-2.5 bg-slate-800 hover:bg-slate-900 text-white font-medium text-xs rounded-xl transition">
+                    class="px-5 py-2.5 bg-slate-800 hover:bg-slate-900 text-white font-medium text-xs rounded-xl transition cursor-pointer">
                     Tutup Preview
                 </button>
             </div>
@@ -429,7 +568,7 @@
                     <span>Upload Gambar Soal Terpisah</span>
                 </div>
                 <button type="button" onclick="document.getElementById('modal-upload-gambar').classList.add('hidden')"
-                    class="text-slate-400 hover:text-slate-600">
+                    class="text-slate-400 hover:text-slate-600 cursor-pointer">
                     <i class="fa-solid fa-xmark text-lg"></i>
                 </button>
             </div>
@@ -493,11 +632,11 @@
                 <!-- Modal Footer Buttons -->
                 <div class="flex items-center justify-end gap-2 pt-4 border-t border-slate-100">
                     <button type="button" onclick="document.getElementById('modal-upload-gambar').classList.add('hidden')"
-                        class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium text-xs rounded-xl transition">
+                        class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium text-xs rounded-xl transition cursor-pointer">
                         Batal
                     </button>
                     <button type="submit"
-                        class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-xl transition shadow-sm flex items-center gap-1.5">
+                        class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-xl transition shadow-sm flex items-center gap-1.5 cursor-pointer">
                         <i class="fa-solid fa-upload text-xs"></i>
                         <span>Upload Gambar</span>
                     </button>
@@ -507,26 +646,83 @@
     </div>
 
     <script>
-        // 1. FUNGSI SWEETALERT HAPUS
-        function confirmDelete(id) {
-            Swal.fire({
-                title: 'Hapus Soal?',
-                text: "Data soal ini akan dihapus secara permanen!",
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonColor: '#ef4444',
-                cancelButtonColor: '#64748b',
-                confirmButtonText: 'Ya, Hapus!',
-                cancelButtonText: 'Batal',
-                customClass: { popup: 'rounded-2xl' }
-            }).then((result) => {
-                if (result.isConfirmed) {
-                    document.getElementById('delete-form-' + id).submit();
-                }
-            });
+        // 1. VALIDASI KONFIRMASI HAPUS SEMUA SOAL
+        function validasiHapusSemua() {
+            const inputKonfirmasi = document.getElementById('input-konfirmasi-hapus-semua');
+            if (!inputKonfirmasi || inputKonfirmasi.value.trim().toUpperCase() !== 'HAPUS SEMUA') {
+                alert('Harap ketik "HAPUS SEMUA" pada kotak konfirmasi terlebih dahulu.');
+                inputKonfirmasi?.focus();
+                return false;
+            }
+            return confirm('PERINGATAN TERAKHIR: Seluruh soal akan dihapus permanen. Lanjutkan?');
         }
 
-        // 2. FUNGSI PREVIEW DETAIL SOAL (PG, MENJODOHKAN, & ESAI)
+        // 2. CHECKBOX BULK DELETE SOAL
+        function toggleAllSoal(source) {
+            document.querySelectorAll('.check-item-soal').forEach(cb => {
+                cb.checked = source.checked;
+            });
+            updateBulkDeleteButton();
+        }
+
+        function updateBulkDeleteButton() {
+            const checked = document.querySelectorAll('.check-item-soal:checked');
+            const btn = document.getElementById('btn-hapus-terpilih');
+            const countSpan = document.getElementById('count-terpilih');
+
+            if (countSpan) countSpan.textContent = checked.length;
+            if (btn) {
+                if (checked.length > 0) {
+                    btn.classList.remove('hidden');
+                } else {
+                    btn.classList.add('hidden');
+                }
+            }
+        }
+
+        function submitBulkDelete() {
+            const checked = document.querySelectorAll('.check-item-soal:checked');
+            if (checked.length === 0) return;
+
+            if (!confirm(`Hapus ${checked.length} butir soal yang dipilih secara permanen?`)) return;
+
+            const container = document.getElementById('bulk-delete-inputs');
+            container.innerHTML = '';
+            checked.forEach(cb => {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = 'ids[]';
+                input.value = cb.value;
+                container.appendChild(input);
+            });
+
+            document.getElementById('form-bulk-delete').submit();
+        }
+
+        // 3. FUNGSI SWEETALERT HAPUS SATUAN
+        function confirmDelete(id) {
+            if (typeof Swal !== 'undefined') {
+                Swal.fire({
+                    title: 'Hapus Soal?',
+                    text: "Data soal ini akan dihapus secara permanen!",
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonColor: '#ef4444',
+                    cancelButtonColor: '#64748b',
+                    confirmButtonText: 'Ya, Hapus!',
+                    cancelButtonText: 'Batal',
+                    customClass: { popup: 'rounded-2xl' }
+                }).then((result) => {
+                    if (result.isConfirmed) {
+                        document.getElementById('delete-form-' + id).submit();
+                    }
+                });
+            } else if (confirm('Hapus soal ini secara permanen?')) {
+                document.getElementById('delete-form-' + id).submit();
+            }
+        }
+
+        // 4. FUNGSI PREVIEW DETAIL SOAL (PG, MENJODOHKAN, & ESAI)
         function previewSoal(button) {
             const rawData = button.getAttribute('data-soal');
             if (!rawData) return;
@@ -579,16 +775,16 @@
                         const row = document.createElement('div');
                         row.className = 'grid grid-cols-1 sm:grid-cols-11 gap-2 items-center p-3 bg-indigo-50/40 border border-indigo-200 rounded-xl text-xs';
                         row.innerHTML = `
-                                <div class="sm:col-span-5 font-semibold text-slate-800 bg-white p-2.5 rounded-lg border border-slate-200">
-                                    <span class="text-indigo-600 font-bold mr-1">${idx + 1}.</span> ${item.kiri || '-'}
-                                </div>
-                                <div class="sm:col-span-1 text-center text-indigo-600 font-bold">
-                                    <i class="fa-solid fa-arrows-left-right"></i>
-                                </div>
-                                <div class="sm:col-span-5 font-semibold text-emerald-800 bg-emerald-50 p-2.5 rounded-lg border border-emerald-200">
-                                    ${item.kanan || '-'}
-                                </div>
-                            `;
+                                            <div class="sm:col-span-5 font-semibold text-slate-800 bg-white p-2.5 rounded-lg border border-slate-200">
+                                                <span class="text-indigo-600 font-bold mr-1">${idx + 1}.</span> ${item.kiri || '-'}
+                                            </div>
+                                            <div class="sm:col-span-1 text-center text-indigo-600 font-bold">
+                                                <i class="fa-solid fa-arrows-left-right"></i>
+                                            </div>
+                                            <div class="sm:col-span-5 font-semibold text-emerald-800 bg-emerald-50 p-2.5 rounded-lg border border-emerald-200">
+                                                ${item.kanan || '-'}
+                                            </div>
+                                        `;
                         menjodohkanList.appendChild(row);
                     });
                 } else {
@@ -631,7 +827,7 @@
             document.getElementById('modal-preview-soal').classList.remove('hidden');
         }
 
-        // 3. LOGIKA OTOMATISASI DROPDOWN KELAS & NOMOR SOAL
+        // 5. LOGIKA OTOMATISASI DROPDOWN KELAS & NOMOR SOAL
         document.addEventListener('DOMContentLoaded', function () {
             const dataPaketGrouped = @json($paketGrouped ?? []);
             const elKodeSoal = document.getElementById('upload-kode-soal');

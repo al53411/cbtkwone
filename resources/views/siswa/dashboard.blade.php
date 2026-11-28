@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
     <title>Dashboard Siswa - CBT Sekolah</title>
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -61,18 +61,31 @@
                 return in_array($status, ['selesai', 'finished', 'completed']) || !empty($item->waktu_selesai);
             })->values()
             : collect());
+
+    // Deteksi sesi ujian yang masih aktif berjalan (untuk pemulihan otomatis saat ganti Mode HP/Desktop)
+    $sesiBerjalan = $ujianBerjalan ?? (isset($riwayatPengerjaan)
+        ? $riwayatPengerjaan->first(function ($item) {
+            $status = strtolower((string) ($item->status ?? ''));
+            return $status === 'mengerjakan'
+                && empty($item->waktu_selesai)
+                && $item->ujian
+                && (($item->ujian->status ?? '') === 'aktif');
+        })
+        : null);
+
+    $jumlahSoalUtama = (int) ($ujianUtama->jumlah_soal ?? $ujianUtama->total_soal ?? $ujianUtama->soals_count ?? 0);
 @endphp
 
 <body class="bg-slate-100 min-h-screen flex flex-col antialiased">
 
     <!-- TOP NAVBAR -->
-    <header class="bg-white border-b border-slate-200 px-6 py-3 shadow-xs sticky top-0 z-50">
-        <div class="max-w-5xl mx-auto flex items-center justify-between">
+    <header class="bg-white border-b border-slate-200 px-4 sm:px-6 py-3 shadow-xs sticky top-0 z-50">
+        <div class="max-w-5xl mx-auto flex items-center justify-between gap-2">
             <div class="flex items-center space-x-3">
                 @if ($logoUrl)
-                    <img src="{{ $logoUrl }}" alt="Logo CBT" class="w-11 h-11 rounded-xl object-contain shadow-xs">
+                    <img src="{{ $logoUrl }}" alt="Logo CBT" class="w-10 h-10 sm:w-11 sm:h-11 rounded-xl object-contain shadow-xs">
                 @else
-                    <div class="w-11 h-11 rounded-xl bg-blue-700 text-white flex items-center justify-center font-extrabold text-sm shadow-xs">
+                    <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-blue-700 text-white flex items-center justify-center font-extrabold text-sm shadow-xs">
                         CAT
                     </div>
                 @endif
@@ -82,13 +95,21 @@
                 </div>
             </div>
 
-            <div>
+            <div class="flex items-center gap-2">
+                <button type="button" id="btnToggleFullscreen" onclick="toggleFullscreenMode()"
+                    class="px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition flex items-center gap-1.5 cursor-pointer"
+                    title="Mode Layar Penuh">
+                    <i id="iconFullscreen" class="fa-solid fa-expand"></i>
+                    <span class="hidden sm:inline" id="labelFullscreen">Layar Penuh</span>
+                </button>
+
                 <form action="{{ route('siswa.logout') }}" method="POST"
                     onsubmit="return confirm('Keluar dari sistem?')">
                     @csrf
                     <button type="submit"
                         class="px-3.5 py-2 text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-xl transition flex items-center gap-1.5 cursor-pointer">
-                        <i class="fa-solid fa-power-off"></i> Keluar
+                        <i class="fa-solid fa-power-off"></i>
+                        <span>Keluar</span>
                     </button>
                 </form>
             </div>
@@ -98,6 +119,36 @@
     <!-- KONTEN UTAMA -->
     <main class="flex-1 max-w-5xl w-full mx-auto p-4 md:p-8 space-y-6">
 
+        <!-- Banner Pemulihan Sesi Ujian Jika Masih Berlangsung -->
+        @if ($sesiBerjalan && $sesiBerjalan->ujian)
+            <div
+                class="p-4 sm:p-5 bg-amber-50 border-2 border-amber-400 rounded-2xl shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div class="flex items-start gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0 mt-0.5">
+                        <i class="fa-solid fa-clock-rotate-left text-base"></i>
+                    </div>
+                    <div>
+                        <span class="inline-block px-2 py-0.5 rounded bg-amber-200/80 text-amber-900 text-[10px] font-extrabold uppercase tracking-wider mb-1">
+                            Sesi Ujian Masih Berlangsung
+                        </span>
+                        <h2 class="text-sm font-bold text-slate-900">
+                            {{ $sesiBerjalan->ujian->nama_ujian ?? ($sesiBerjalan->ujian->mapel->nama_mapel ?? 'Ujian CAT') }}
+                        </h2>
+                        <p class="text-xs text-slate-700 mt-0.5">
+                            Jawaban Anda sebelumnya sudah tersimpan otomatis. Klik tombol di samping untuk langsung melanjutkan tanpa perlu memasukkan token ulang.
+                        </p>
+                    </div>
+                </div>
+
+                <a href="{{ route('siswa.ujian.mulai', ['ujian_id' => $sesiBerjalan->ujian_id]) }}"
+                    onclick="aktifkanFullscreenSebelumPindah()"
+                    class="shrink-0 inline-flex items-center justify-center gap-2 px-5 py-3 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-xl shadow-xs transition">
+                    <i class="fa-solid fa-play"></i>
+                    <span>Lanjutkan Ujian Sekarang</span>
+                </a>
+            </div>
+        @endif
+
         <!-- Sambutan & Profil Singkat Siswa -->
         <div
             class="bg-slate-900 border border-slate-800 p-6 md:p-8 rounded-2xl text-white shadow-md flex flex-col md:flex-row md:items-center md:justify-between gap-6">
@@ -106,12 +157,12 @@
                     class="inline-flex items-center px-3 py-1 bg-blue-600/30 border border-blue-500/30 text-blue-300 rounded-lg text-xs font-semibold tracking-wide">
                     <i class="fa-solid fa-graduation-cap mr-1.5"></i> Siswa Peserta CBT
                 </span>
-                <h1 class="text-2xl font-bold tracking-tight text-white">Selamat Datang,
+                <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-white">Selamat Datang,
                     {{ $siswa->nama_siswa ?? $siswa->nama ?? $siswa->nama_lengkap ?? $siswa->name ?? '-' }}!
                 </h1>
                 <p class="text-xs text-slate-300 flex flex-wrap items-center gap-2 pt-1">
                     <span>NISN / No: <b class="text-white">{{ $siswa->nisn ?? ($siswa->nis ?? '-') }}</b></span>
-                    <span class="text-slate-600">•</span>
+                    <span class="text-slate-600">&bull;</span>
                     <span>Kelas: <b class="text-white">{{ $siswa->kelas->nama_kelas ?? 'Belum ditentukan' }}</b></span>
                 </p>
             </div>
@@ -167,14 +218,20 @@
                             baca tata tertib, masukkan token, lalu centang persetujuan.</p>
                     </div>
                     @if ($ujianUtama)
-                        <span id="badge-ujian-terpilih"
-                            class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 text-[11px] font-bold">
-                            Sesi: {{ $ujianUtama->nama_ujian ?? ($ujianUtama->mapel->nama_mapel ?? 'Ujian CBT') }}
-                        </span>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span id="badge-ujian-terpilih"
+                                class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 text-[11px] font-bold">
+                                Sesi: {{ $ujianUtama->nama_ujian ?? ($ujianUtama->mapel->nama_mapel ?? 'Ujian CBT') }}
+                            </span>
+                            <span id="badge-jumlah-soal-terpilih"
+                                class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-bold">
+                                <i class="fa-solid fa-list-ol mr-1"></i>{{ $jumlahSoalUtama }} Soal
+                            </span>
+                        </div>
                     @endif
                 </div>
 
-                <form action="{{ $actionFormUjian }}" method="POST" class="space-y-6">
+                <form id="formMulaiUjian" action="{{ $actionFormUjian }}" method="POST" class="space-y-6">
                     @csrf
                     <input type="hidden" name="ujian_id" id="input-ujian-id"
                         value="{{ old('ujian_id', $ujianUtama?->id) }}">
@@ -239,7 +296,8 @@
                     <!-- Tombol Submit (Disabled by default) -->
                     <button type="submit" id="btn-submit" disabled
                         class="px-6 py-3 w-full sm:w-auto justify-center bg-slate-300 text-slate-500 font-bold text-xs rounded-xl transition shadow-xs inline-flex items-center gap-2 cursor-not-allowed">
-                        <i class="fa-solid fa-arrow-right-to-bracket"></i> Masuk Ujian Sekarang
+                        <i class="fa-solid fa-arrow-right-to-bracket"></i>
+                        <span id="btn-submit-text">Masuk Ujian Sekarang</span>
                     </button>
                 </form>
             </div>
@@ -267,6 +325,7 @@
                             $isAktif = ($ujian->status ?? 'aktif') === 'aktif';
                             $namaSesi = $ujian->nama_ujian ?? $ujian->judul ?? ($ujian->mapel->nama_mapel ?? 'Ujian CBT');
                             $isTerpilih = (string) old('ujian_id', $ujianUtama?->id) === (string) $ujian->id;
+                            $jumlahSoalItem = (int) ($ujian->jumlah_soal ?? $ujian->total_soal ?? $ujian->soals_count ?? 0);
 
                             $nilaiDirilis = method_exists($ujian, 'isNilaiDirilis')
                                 ? $ujian->isNilaiDirilis()
@@ -274,6 +333,7 @@
                         @endphp
 
                         <div data-ujian-card="{{ $ujian->id }}" data-ujian-nama="{{ $namaSesi }}"
+                            data-ujian-jumlah-soal="{{ $jumlahSoalItem }}"
                             data-ujian-aturan="{{ $ujian->aturan_ujian ?? '' }}" onclick="pilihUjian(this)"
                             class="p-4 border rounded-xl transition group cursor-pointer {{ $isTerpilih ? 'ring-2 ring-blue-500 border-blue-400 bg-blue-50/20' : ($isAktif && !$sudahSelesai ? 'border-emerald-200 bg-emerald-50/30 hover:bg-white hover:border-emerald-400' : 'border-slate-200 bg-slate-50 hover:bg-white') }}">
                             <div class="flex justify-between items-start gap-2 mb-2">
@@ -326,9 +386,15 @@
                                         </span>
                                     </div>
                                 @endif
-                                <div class="flex items-center gap-2">
-                                    <i class="fa-solid fa-clock w-4 text-center text-slate-400"></i>
-                                    <span>Durasi: <b class="text-slate-700">{{ $ujian->durasi ?? '-' }} Menit</b></span>
+                                <div class="flex flex-wrap items-center gap-x-4 gap-y-1 pt-0.5">
+                                    <div class="flex items-center gap-2">
+                                        <i class="fa-solid fa-clock w-4 text-center text-slate-400"></i>
+                                        <span>Durasi: <b class="text-slate-700">{{ $ujian->durasi ?? '-' }} Menit</b></span>
+                                    </div>
+                                    <div class="flex items-center gap-1.5">
+                                        <i class="fa-solid fa-list-check text-blue-500"></i>
+                                        <span>Jumlah: <b class="text-blue-700">{{ $jumlahSoalItem }} Butir Soal</b></span>
+                                    </div>
                                 </div>
                             </div>
 
@@ -349,10 +415,20 @@
                                         </span>
                                     @endif
                                 </div>
+                            @elseif ($sedangMengerjakan)
+                                <div
+                                    class="mt-3 pt-2.5 border-t border-amber-200 flex items-center justify-between gap-2 text-xs">
+                                    <span class="text-amber-700 font-semibold">Ujian sedang berjalan</span>
+                                    <a href="{{ route('siswa.ujian.mulai', ['ujian_id' => $ujian->id]) }}"
+                                        onclick="event.stopPropagation(); aktifkanFullscreenSebelumPindah();"
+                                        class="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] transition">
+                                        Lanjutkan <i class="fa-solid fa-arrow-right ml-1"></i>
+                                    </a>
+                                </div>
                             @elseif ($isAktif)
                                 <div
                                     class="mt-3 pt-2.5 border-t border-slate-200/80 flex items-center justify-between text-[11px] font-semibold text-blue-700">
-                                    <span>Klik untuk memilih sesi & ketik token</span>
+                                    <span>Klik untuk memilih sesi &amp; ketik token</span>
                                     <i class="fa-solid fa-arrow-left hidden lg:inline"></i>
                                 </div>
                             @endif
@@ -484,7 +560,7 @@
         &copy; {{ date('Y') }} Copyright: MahesAPP. All rights reserved.
     </footer>
 
-    <!-- SCRIPT UNTUK TOGGLE TOMBOL SUBMIT & PILIH JADWAL UJIAN -->
+    <!-- SCRIPT UNTUK TOGGLE TOMBOL SUBMIT, FULLSCREEN & PILIH JADWAL UJIAN -->
     <script>
         const defaultTataTertibHtml = `1. Peserta ujian wajib menjunjung tinggi kejujuran.<br>
 2. Dilarang membuka tab lain, browser, atau aplikasi tambahan selama ujian berlangsung (sistem layar penuh/fullscreen akan aktif).<br>
@@ -519,6 +595,7 @@
 
             const ujianId = cardEl.getAttribute('data-ujian-id') || '';
             const ujianNama = cardEl.getAttribute('data-ujian-nama') || 'Ujian CBT';
+            const jumlahSoal = cardEl.getAttribute('data-ujian-jumlah-soal') || '0';
             const ujianAturan = cardEl.getAttribute('data-ujian-aturan') || '';
 
             const hiddenUjian = document.getElementById('input-ujian-id');
@@ -529,6 +606,11 @@
             const badgeEl = document.getElementById('badge-ujian-terpilih');
             if (badgeEl) {
                 badgeEl.textContent = `Sesi: ${ujianNama}`;
+            }
+
+            const badgeSoalEl = document.getElementById('badge-jumlah-soal-terpilih');
+            if (badgeSoalEl) {
+                badgeSoalEl.innerHTML = `<i class="fa-solid fa-list-ol mr-1"></i>${jumlahSoal} Soal`;
             }
 
             const aturanBox = document.getElementById('box-tata-tertib');
@@ -550,13 +632,80 @@
             }
         }
 
+        function aktifkanFullscreenSebelumPindah() {
+            try {
+                const elem = document.documentElement;
+                if (!document.fullscreenElement && elem.requestFullscreen) {
+                    elem.requestFullscreen().catch(() => {});
+                } else if (!document.webkitFullscreenElement && elem.webkitRequestFullscreen) {
+                    elem.webkitRequestFullscreen();
+                }
+            } catch (e) {
+                // Abaikan jika browser membatasi fullscreen otomatis
+            }
+        }
+
+        function toggleFullscreenMode() {
+            const elem = document.documentElement;
+            const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+
+            try {
+                if (!isFs) {
+                    if (elem.requestFullscreen) {
+                        elem.requestFullscreen().catch(() => {});
+                    } else if (elem.webkitRequestFullscreen) {
+                        elem.webkitRequestFullscreen();
+                    }
+                } else {
+                    if (document.exitFullscreen) {
+                        document.exitFullscreen().catch(() => {});
+                    } else if (document.webkitExitFullscreen) {
+                        document.webkitExitFullscreen();
+                    }
+                }
+            } catch (e) {}
+        }
+
+        function syncFullscreenButton() {
+            const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+            const icon = document.getElementById('iconFullscreen');
+            const label = document.getElementById('labelFullscreen');
+            if (icon) {
+                icon.className = isFs ? 'fa-solid fa-compress' : 'fa-solid fa-expand';
+            }
+            if (label) {
+                label.textContent = isFs ? 'Keluar Fullscreen' : 'Layar Penuh';
+            }
+        }
+
+        document.addEventListener('fullscreenchange', syncFullscreenButton);
+        document.addEventListener('webkitfullscreenchange', syncFullscreenButton);
+
         document.addEventListener('DOMContentLoaded', function () {
             toggleSubmitButton();
+            syncFullscreenButton();
 
             const inputToken = document.getElementById('input-token');
             if (inputToken) {
                 inputToken.addEventListener('input', function () {
                     this.value = this.value.toUpperCase().replace(/\s+/g, '');
+                });
+            }
+
+            const formMulai = document.getElementById('formMulaiUjian');
+            const btnSubmit = document.getElementById('btn-submit');
+            const btnText = document.getElementById('btn-submit-text');
+
+            if (formMulai) {
+                formMulai.addEventListener('submit', function () {
+                    aktifkanFullscreenSebelumPindah();
+                    if (btnSubmit) {
+                        btnSubmit.disabled = true;
+                        btnSubmit.classList.add('opacity-75', 'cursor-wait');
+                    }
+                    if (btnText) {
+                        btnText.textContent = 'Memverifikasi Token...';
+                    }
                 });
             }
         });

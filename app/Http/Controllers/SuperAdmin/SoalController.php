@@ -26,7 +26,9 @@ class SoalController extends Controller
 
         $kodeSoals = Soal::select('kode_soal')
             ->whereNotNull('kode_soal')
+            ->where('kode_soal', '!=', '')
             ->distinct()
+            ->orderBy('kode_soal', 'asc')
             ->pluck('kode_soal');
 
         // Kelompokkan data soal per kode_soal untuk pengisian otomatis di JavaScript
@@ -54,6 +56,10 @@ class SoalController extends Controller
 
         if ($request->filled('kelas_id')) {
             $query->where('kelas_id', $request->kelas_id);
+        }
+
+        if ($request->filled('kode_soal')) {
+            $query->where('kode_soal', trim($request->kode_soal));
         }
 
         if ($request->filled('tipe')) {
@@ -135,8 +141,8 @@ class SoalController extends Controller
             $rules['jumlah_opsi']   = 'required|integer|min:3|max:5';
             $rules['kunci_jawaban'] = 'required|in:A,B,C,D,E,a,b,c,d,e';
         } elseif ($tipeSoal === 'menjodohkan') {
-            $rules['pasangan_kiri']   = 'required|array|min:2';
-            $rules['pasangan_kanan']  = 'required|array|min:2';
+            $rules['pasangan_kiri']  = 'required|array|min:2';
+            $rules['pasangan_kanan'] = 'required|array|min:2';
         }
 
         $request->validate($rules);
@@ -304,6 +310,109 @@ class SoalController extends Controller
         $soal->delete();
 
         return redirect()->route('superadmin.soal.index')->with('success', 'Soal berhasil dihapus!');
+    }
+
+    /**
+     * Hapus semua soal berdasarkan Paket / Kode Soal tertentu
+     */
+    public function destroyByKode(Request $request)
+    {
+        $request->validate([
+            'kode_soal' => 'required|string|max:100',
+        ], [
+            'kode_soal.required' => 'Pilih Paket / Kode Soal yang ingin dihapus terlebih dahulu.',
+        ]);
+
+        $kodeSoal = trim($request->kode_soal);
+        $soals = Soal::whereRaw('UPPER(TRIM(kode_soal)) = ?', [mb_strtoupper($kodeSoal)])->get();
+
+        if ($soals->isEmpty()) {
+            return redirect()->route('superadmin.soal.index')
+                ->with('error', "Tidak ditemukan soal dengan kode '{$kodeSoal}'.");
+        }
+
+        $jumlahTerhapus = $soals->count();
+
+        foreach ($soals as $item) {
+            if ($item->gambar && Storage::disk('public')->exists($item->gambar)) {
+                Storage::disk('public')->delete($item->gambar);
+            }
+        }
+
+        Soal::whereRaw('UPPER(TRIM(kode_soal)) = ?', [mb_strtoupper($kodeSoal)])->delete();
+
+        return redirect()->route('superadmin.soal.index')
+            ->with('success', "Berhasil menghapus seluruh paket '{$kodeSoal}' ({$jumlahTerhapus} butir soal).");
+    }
+
+    /**
+     * Hapus soal yang dicentang (Bulk Delete)
+     */
+    public function bulkDestroy(Request $request)
+    {
+        $ids = array_filter((array) $request->input('ids', []), fn($id) => is_numeric($id));
+
+        if (empty($ids)) {
+            return redirect()->route('superadmin.soal.index')
+                ->with('error', 'Tidak ada soal yang dipilih untuk dihapus.');
+        }
+
+        $soals = Soal::whereIn('id', $ids)->get();
+        $jumlah = $soals->count();
+
+        foreach ($soals as $item) {
+            if ($item->gambar && Storage::disk('public')->exists($item->gambar)) {
+                Storage::disk('public')->delete($item->gambar);
+            }
+        }
+
+        Soal::whereIn('id', $ids)->delete();
+
+        return redirect()->route('superadmin.soal.index')
+            ->with('success', "{$jumlah} butir soal terpilih berhasil dihapus!");
+    }
+
+    /**
+     * Hapus SELURUH soal dari Bank Soal (dengan opsi filter mapel jika dipilih)
+     */
+    public function destroyAll(Request $request)
+    {
+        $query = Soal::query();
+
+        if ($request->filled('mapel_id')) {
+            $query->where('mapel_id', $request->mapel_id);
+        }
+
+        $total = $query->count();
+
+        if ($total === 0) {
+            return redirect()->route('superadmin.soal.index')
+                ->with('error', 'Bank soal sudah kosong, tidak ada data yang dihapus.');
+        }
+
+        // Bersihkan semua file gambar soal agar penyimpanan VPS tidak menumpuk
+        $gambars = (clone $query)->whereNotNull('gambar')->where('gambar', '!=', '')->pluck('gambar');
+        foreach ($gambars as $path) {
+            if (Storage::disk('public')->exists($path)) {
+                Storage::disk('public')->delete($path);
+            }
+        }
+
+        try {
+            if (!$request->filled('mapel_id')) {
+                Schema::disableForeignKeyConstraints();
+                Soal::truncate();
+                Schema::enableForeignKeyConstraints();
+            } else {
+                $query->delete();
+            }
+        } catch (\Throwable $e) {
+            Schema::enableForeignKeyConstraints();
+            Soal::query()->delete();
+        }
+
+        return redirect()->route('superadmin.soal.index')
+            ->with('success', "Semua soal ({$total} butir) berhasil dihapus bersih dari Bank Soal!");
     }
 
     public function show(string $id)

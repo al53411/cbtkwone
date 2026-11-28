@@ -111,6 +111,9 @@ Route::middleware(['auth', 'role:superadmin'])->prefix('superadmin')->name('supe
     Route::get('/soal/paket', [SuperadminSoalController::class, 'paketIndex'])->name('soal.paket');
     Route::get('/soal/upload-gambar', fn() => redirect()->route('superadmin.soal.index'))->name('soal.upload-gambar');
     Route::post('/soal/upload-gambar', [SuperadminSoalController::class, 'processUploadGambar'])->name('soal.process-upload-gambar');
+    Route::delete('/soal/hapus-paket', [SuperadminSoalController::class, 'destroyByKode'])->name('soal.destroy-by-kode');
+    Route::delete('/soal/hapus-terpilih', [SuperadminSoalController::class, 'bulkDestroy'])->name('soal.bulk-destroy');
+    Route::delete('/soal/hapus-semua', [SuperadminSoalController::class, 'destroyAll'])->name('soal.destroy-all');
     Route::resource('soal', SuperadminSoalController::class);
 
     // Custom Route Ujian (Harus di atas Resource Ujian)
@@ -246,13 +249,25 @@ Route::prefix('siswa')->name('siswa.')->group(function () {
 
     Route::middleware(['auth:siswa', 'single.siswa'])->group(function () {
         Route::get('/dashboard', [SiswaDashboardController::class, 'index'])->name('dashboard');
+
+        // Pengaman GET jika HP ganti Mode Desktop/Mobile atau Refresh pada URL POST
+        Route::get('/konfirmasi', fn() => redirect()->route('siswa.dashboard'));
         Route::post('/konfirmasi', [SiswaDashboardController::class, 'konfirmasiUjian'])->name('konfirmasi');
 
+        Route::get('/ujian/verifikasi', function () {
+            return session()->has('current_ujian_id')
+                ? redirect()->route('siswa.ujian.mulai')
+                : redirect()->route('siswa.dashboard');
+        });
         Route::post('/ujian/verifikasi', [SiswaUjianController::class, 'verifikasiToken'])->name('ujian.verifikasi');
+
         Route::get('/ujian/mulai', [SiswaUjianController::class, 'mulai'])->name('ujian.mulai');
         Route::post('/ujian/simpan-jawaban', [SiswaUjianController::class, 'simpanJawaban'])->name('ujian.simpan-jawaban');
+
+        Route::get('/ujian/selesai', fn() => redirect()->route('siswa.dashboard'));
         Route::post('/ujian/selesai', [SiswaUjianController::class, 'selesaiUjian'])->name('ujian.selesai');
 
+        Route::get('/logout', fn() => redirect()->route('siswa.login'));
         Route::post('/logout', [SiswaAuthController::class, 'logout'])->name('logout');
     });
 });

@@ -237,7 +237,10 @@ class UjianController extends Controller
     /**
      * Toggle Rilis / Kunci Nilai Ujian untuk ditampilkan di panel Admin
      */
-    public function toggleRilisNilai($id)
+    /**
+     * Toggle Rilis / Kunci Nilai Ujian untuk ditampilkan di panel Admin & Siswa
+     */
+    public function toggleRilisNilai(Request $request, $id)
     {
         $ujian      = Ujian::findOrFail($id);
         $statusBaru = method_exists($ujian, 'isNilaiDirilis')
@@ -249,8 +252,16 @@ class UjianController extends Controller
         ]);
 
         $pesan = $statusBaru
-            ? "Nilai ujian '{$ujian->nama_ujian}' berhasil dirilis ke menu Admin."
+            ? "Nilai ujian '{$ujian->nama_ujian}' berhasil dirilis ke menu Admin & Siswa."
             : "Nilai ujian '{$ujian->nama_ujian}' dikunci kembali (Dalam Penilaian).";
+
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'status'  => 'success',
+                'rilis'   => (bool) $statusBaru,
+                'message' => $pesan,
+            ]);
+        }
 
         return redirect()->back()->with('success', $pesan);
     }
@@ -258,7 +269,7 @@ class UjianController extends Controller
     /**
      * Toggle Izin Tampilkan / Kunci Daftar Soal ke Menu Admin Sekolah
      */
-    public function toggleTampilSoal($id)
+    public function toggleTampilSoal(Request $request, $id)
     {
         $this->ensureUjianMultiTipeColumns();
 
@@ -272,6 +283,14 @@ class UjianController extends Controller
         $pesan = $statusBaru
             ? "Akses lihat butir soal untuk ujian '{$ujian->nama_ujian}' berhasil DIBUKA bagi Admin Sekolah."
             : "Akses lihat butir soal untuk ujian '{$ujian->nama_ujian}' DIKUNCI kembali dari Admin Sekolah.";
+
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'status'  => 'success',
+                'dibuka'  => (bool) $statusBaru,
+                'message' => $pesan,
+            ]);
+        }
 
         return redirect()->back()->with('success', $pesan);
     }

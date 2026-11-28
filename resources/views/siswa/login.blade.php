@@ -24,6 +24,22 @@
         .wave-animate {
             animation: waveFloat 4.5s ease-in-out infinite;
         }
+
+        @keyframes modalPopIn {
+            from {
+                opacity: 0;
+                transform: scale(0.94) translateY(10px);
+            }
+
+            to {
+                opacity: 1;
+                transform: scale(1) translateY(0);
+            }
+        }
+
+        .modal-pop-in {
+            animation: modalPopIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
     </style>
 </head>
 
@@ -34,8 +50,8 @@
         class="w-full max-w-[390px] bg-white rounded-[32px] shadow-2xl overflow-hidden relative flex flex-col justify-between min-h-[640px] border border-blue-100">
 
         <!-- Gelombang Biru Bagian Atas (2 Lapis) -->
-        <div class="relative w-full h-44 select-none pointer-events-none">
-            <svg viewBox="0 0 400 190" preserveAspectRatio="none" class="w-full h-full">
+        <div class="relative w-full h-44 select-none">
+            <svg viewBox="0 0 400 190" preserveAspectRatio="none" class="w-full h-full pointer-events-none">
                 <!-- Lapisan Biru Muda (Belakang) -->
                 <path d="M0,0 L400,0 L400,145 C315,90 215,185 110,165 C55,155 20,175 0,185 Z" fill="#93C5FD"
                     class="wave-animate" />
@@ -55,9 +71,12 @@
                         <p class="text-[10px] text-blue-100 font-medium mt-0.5">Portal Ujian Siswa</p>
                     </div>
                 </div>
-                <span class="px-2.5 py-0.5 rounded-full bg-white/15 text-[10px] font-semibold tracking-wide">
-                    ONLINE
-                </span>
+                <button type="button" onclick="openInfoModal()"
+                    class="px-2.5 py-1 rounded-full bg-white/20 hover:bg-white/30 text-[10px] font-semibold tracking-wide inline-flex items-center gap-1 transition cursor-pointer"
+                    title="Lihat Panduan Ujian CBT">
+                    <i class="fa-solid fa-circle-info"></i>
+                    <span>Info CBT</span>
+                </button>
             </div>
         </div>
 
@@ -97,7 +116,7 @@
                     <label for="nisn" class="block text-[11px] font-semibold text-blue-600 mb-1">
                         NISN Peserta
                     </label>
-                    <input type="text" id="nisn" name="nisn" value="{{ old('nisn') }}" required autofocus
+                    <input type="text" id="nisn" name="nisn" value="{{ old('nisn') }}" required
                         placeholder="Contoh: 0146752372" autocomplete="username"
                         class="w-full px-3.5 py-2.5 bg-white border border-blue-400 rounded-lg text-xs sm:text-sm text-slate-700 placeholder-slate-300 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 transition font-medium">
                 </div>
@@ -150,6 +169,92 @@
 
     </div>
 
+    <!-- POPUP INFORMASI UJIAN CBT (Otomatis Muncul Saat Halaman Dibuka) -->
+    <div id="infoCbtModal"
+        class="hidden fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-4">
+        <div
+            class="modal-pop-in w-full max-w-[380px] bg-white rounded-3xl shadow-2xl border border-blue-100 overflow-hidden">
+
+            <!-- Header Popup -->
+            <div class="bg-gradient-to-r from-blue-600 to-indigo-600 px-6 py-5 text-white relative">
+                <button type="button" onclick="closeInfoModal()"
+                    class="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white text-xs transition cursor-pointer"
+                    aria-label="Tutup">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+
+                <div class="flex items-center gap-3">
+                    <div
+                        class="w-11 h-11 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
+                        <i class="fa-solid fa-laptop-file text-lg"></i>
+                    </div>
+                    <div>
+                        <span
+                            class="inline-block px-2 py-0.5 rounded-md bg-white/20 text-[10px] font-bold uppercase tracking-wider">
+                            Panduan Peserta
+                        </span>
+                        <h2 class="text-base font-extrabold leading-tight mt-0.5">Selamat Datang di Ujian CBT</h2>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Isi Informasi Ujian -->
+            <div class="p-6 space-y-3.5 text-xs text-slate-600">
+                <div class="flex items-start gap-3 p-3 rounded-2xl bg-blue-50/70 border border-blue-100">
+                    <div
+                        class="w-7 h-7 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 mt-0.5 text-[11px]">
+                        <i class="fa-solid fa-id-card"></i>
+                    </div>
+                    <div>
+                        <p class="font-bold text-slate-800">1. Akun Login Peserta</p>
+                        <p class="text-[11px] text-slate-600 mt-0.5 leading-relaxed">
+                            Gunakan <b>NISN</b> pada kartu peserta sebagai Username dan Password standar berupa
+                            <b>NISN diakhiri tanda
+                                bintang (*)</b>.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="flex items-start gap-3 p-3 rounded-2xl bg-emerald-50/70 border border-emerald-100">
+                    <div
+                        class="w-7 h-7 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 mt-0.5 text-[11px]">
+                        <i class="fa-solid fa-cloud-arrow-up"></i>
+                    </div>
+                    <div>
+                        <p class="font-bold text-slate-800">2. Jawaban Tersimpan Otomatis</p>
+                        <p class="text-[11px] text-slate-600 mt-0.5 leading-relaxed">
+                            Setiap pilihan jawaban langsung tersimpan ke server secara otomatis dan waktu ujian berjalan
+                            sesuai jadwal sesi.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="flex items-start gap-3 p-3 rounded-2xl bg-amber-50/80 border border-amber-200/80">
+                    <div
+                        class="w-7 h-7 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0 mt-0.5 text-[11px]">
+                        <i class="fa-solid fa-shield-halved"></i>
+                    </div>
+                    <div>
+                        <p class="font-bold text-slate-800">3. Tata Tertib &amp; Keamanan</p>
+                        <p class="text-[11px] text-slate-600 mt-0.5 leading-relaxed">
+                            Dilarang membuka tab/aplikasi lain selama ujian berlangsung dan satu akun hanya dapat aktif
+                            di <b>1 perangkat</b>.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="pt-1">
+                    <button type="button" onclick="closeInfoModal()"
+                        class="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs tracking-wide shadow-md transition flex items-center justify-center gap-2 cursor-pointer">
+                        <i class="fa-solid fa-check-circle"></i>
+                        <span>Saya Mengerti &amp; Siap Login</span>
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
     <!-- Overlay Animasi Saat Form Login Dikirim -->
     <div id="loadingLoginOverlay"
         class="hidden fixed inset-0 bg-blue-950/75 backdrop-blur-xs z-50 flex flex-col items-center justify-center text-white px-4 text-center">
@@ -176,8 +281,50 @@
             }
         }
 
+        function openInfoModal() {
+            const modal = document.getElementById('infoCbtModal');
+            if (modal) {
+                modal.classList.remove('hidden');
+            }
+        }
+
+        function closeInfoModal() {
+            const modal = document.getElementById('infoCbtModal');
+            if (modal) {
+                modal.classList.add('hidden');
+            }
+            const nisnInput = document.getElementById('nisn');
+            if (nisnInput) {
+                nisnInput.focus();
+            }
+        }
+
+        // Tutup popup jika klik area gelap di luar kartu modal
+        document.getElementById('infoCbtModal').addEventListener('click', function (e) {
+            if (e.target === this) {
+                closeInfoModal();
+            }
+        });
+
+        // Tutup popup dengan tombol Escape
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') {
+                closeInfoModal();
+            }
+        });
+
         document.getElementById('formLoginSiswa').addEventListener('submit', function () {
             document.getElementById('loadingLoginOverlay').classList.remove('hidden');
+        });
+
+        // Tampilkan popup otomatis saat halaman dibuka pertama kali (kecuali sedang menampilkan alert error login)
+        document.addEventListener('DOMContentLoaded', function () {
+            const hasAuthError = @json($errors->any() || session()->has('error'));
+            if (!hasAuthError) {
+                openInfoModal();
+            } else {
+                document.getElementById('nisn')?.focus();
+            }
         });
     </script>
 </body>

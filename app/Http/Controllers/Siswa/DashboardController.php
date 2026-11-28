@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Siswa;
 
 use App\Http\Controllers\Controller;
 use App\Models\Ujian;
+use App\Models\Soal;
 use App\Models\NilaiUjian;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -57,7 +58,14 @@ class DashboardController extends Controller
                 ->latest();
         }
 
-        $ujianAktif = $query->get();
+        // Hitung jumlah soal akurat per sesi ujian (sesuai kode_soal, mapel, kelas, dan tipe soal aktif)
+        $ujianAktif = $query->get()->map(function ($ujian) use ($siswa) {
+            $jumlahSoal = $this->hitungJumlahSoalUjian($ujian, (int) $siswa->kelas_id);
+            $ujian->jumlah_soal = $jumlahSoal;
+            $ujian->total_soal = $jumlahSoal;
+            $ujian->soals_count = $jumlahSoal;
+            return $ujian;
+        });
 
         // Ambil riwayat pengerjaan siswa ini lengkap dengan relasi ujian & mapel
         $riwayatList = collect();
@@ -92,19 +100,107 @@ class DashboardController extends Controller
         // Tetap sediakan $riwayatPengerjaan (keyBy ujian_id) untuk kartu jadwal ujian aktif
         $riwayatPengerjaan = $riwayatList->keyBy('ujian_id');
 
+        // Deteksi apakah ada sesi ujian yang masih berstatus 'mengerjakan' (misalnya terputus saat ganti mode HP)
+        $ujianBerjalan = $riwayatList->first(function ($item) {
+            $status = strtolower((string) ($item->status ?? ''));
+            return $status === 'mengerjakan'
+                && is_null($item->waktu_selesai ?? null)
+                && $item->ujian
+                && ($item->ujian->status === 'aktif');
+        });
+
+        if ($ujianBerjalan) {
+            session(['current_ujian_id' => $ujianBerjalan->ujian_id]);
+        }
+
         // Sediakan $riwayatNilais (khusus yang sudah selesai) untuk tabel daftar hasil ujian
         $riwayatNilais = $riwayatList->filter(function ($item) {
             $status = strtolower((string) ($item->status ?? ''));
             return in_array($status, ['selesai', 'finished', 'completed']) || !is_null($item->waktu_selesai ?? null);
         })->values();
 
-        return view('siswa.dashboard', compact(
-            'siswa',
-            'ujianAktif',
-            'riwayatPengerjaan',
-            'riwayatNilais',
-            'sekarang'
-        ));
+        return response()
+            ->view('siswa.dashboard', compact(
+                'siswa',
+                'ujianAktif',
+                'riwayatPengerjaan',
+                'riwayatNilais',
+                'ujianBerjalan',
+                'sekarang'
+            ))
+            ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+            ->header('Pragma', 'no-cache');
+    }
+
+    /**
+     * Menghitung jumlah butir soal yang akan dikerjakan siswa berdasarkan
+     * kode_soal di Settings, tipe soal aktif, mapel_id, dan kelas_id.
+     */
+    private function hitungJumlahSoalUjian(Ujian $ujian, int $kelasSiswaId): int
+    {
+        if (!class_exists(Soal::class) || !Schema::hasTable('soals')) {
+            return 0;
+        }
+
+        $targetKelasId = $ujian->kelas_id ?: $kelasSiswaId;
+        $kodeSoalTarget = trim((string) ($ujian->kode_soal ?? ''));
+
+        $rawList = method_exists($ujian, 'getTipeSoalAktif')
+            ? (array) $ujian->getTipeSoalAktif()
+            : ['pg', 'menjodohkan', 'esai'];
+
+        $tipeAktif = [];
+        foreach ($rawList as $t) {
+            $val = strtolower(trim((string) $t));
+            if (in_array($val, ['essay', 'uraian', 'esai'], true)) {
+                $val = 'esai';
+            } elseif (in_array($val, ['jodohkan', 'match', 'menjodohkan'], true)) {
+                $val = 'menjodohkan';
+            } elseif ($val === '') {
+                $val = 'pg';
+            }
+            if (!in_array($val, $tipeAktif, true)) {
+                $tipeAktif[] = $val;
+            }
+        }
+        if (empty($tipeAktif)) {
+            $tipeAktif = ['pg', 'menjodohkan', 'esai'];
+        }
+
+        $querySoal = Soal::query();
+
+        if ($kodeSoalTarget !== '' && Schema::hasColumn('soals', 'kode_soal')) {
+            $querySoal->whereRaw('UPPER(TRIM(kode_soal)) = ?', [mb_strtoupper($kodeSoalTarget)]);
+            if (!empty($ujian->mapel_id)) {
+                $querySoal->where('mapel_id', $ujian->mapel_id);
+            }
+        } elseif (Schema::hasColumn('soals', 'ujian_id') && Soal::where('ujian_id', $ujian->id)->exists()) {
+            $querySoal->where('ujian_id', $ujian->id);
+        } else {
+            $querySoal->where('mapel_id', $ujian->mapel_id)
+                ->where(function ($q) use ($targetKelasId) {
+                    $q->where('kelas_id', $targetKelasId)
+                        ->orWhereNull('kelas_id');
+                });
+        }
+
+        $querySoal->where(function ($q) use ($tipeAktif) {
+            if (Schema::hasColumn('soals', 'tipe_soal')) {
+                $q->whereIn('tipe_soal', $tipeAktif);
+                if (in_array('pg', $tipeAktif, true)) {
+                    $q->orWhereNull('tipe_soal')->orWhere('tipe_soal', '');
+                }
+            } elseif (Schema::hasColumn('soals', 'tipe')) {
+                $q->whereIn('tipe', $tipeAktif);
+                if (in_array('pg', $tipeAktif, true)) {
+                    $q->orWhereNull('tipe')->orWhere('tipe', '');
+                }
+            } elseif (!in_array('pg', $tipeAktif, true)) {
+                $q->whereRaw('1 = 0');
+            }
+        });
+
+        return (int) $querySoal->count();
     }
 
     /**
