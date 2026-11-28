@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Siswa;
 
 use App\Http\Controllers\Controller;
 use App\Models\Siswa;
+use App\Models\Ujian;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -29,7 +30,25 @@ class AuthController extends Controller
             request()->session()->regenerateToken();
         }
 
-        return view('siswa.login');
+        // Ambil sesi ujian yang sedang aktif untuk ditampilkan pada header halaman login
+        $relasi = [];
+        if (method_exists(Ujian::class, 'mapel')) {
+            $relasi[] = 'mapel';
+        }
+        if (method_exists(Ujian::class, 'kelas')) {
+            $relasi[] = 'kelas';
+        }
+
+        $queryUjian = Ujian::with($relasi)->where('status', 'aktif');
+        if (Schema::hasColumn('ujians', 'waktu_mulai')) {
+            $queryUjian->orderBy('waktu_mulai', 'asc');
+        } else {
+            $queryUjian->latest();
+        }
+
+        $ujianAktifSekarang = $queryUjian->get();
+
+        return view('siswa.login', compact('ujianAktifSekarang'));
     }
 
     public function login(Request $request)
