@@ -3,18 +3,21 @@
 namespace App\Http\Controllers\Siswa;
 
 use App\Http\Controllers\Controller;
-use App\Models\Ujian;
-use App\Models\Soal;
 use App\Models\NilaiUjian;
+use App\Models\Siswa;
+use App\Models\Soal;
+use App\Models\Ujian;
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
-use Carbon\Carbon;
 
 class DashboardController extends Controller
 {
     public function index()
     {
+        /** @var Siswa|null $siswa */
         $siswa = Auth::guard('siswa')->user();
 
         if (!$siswa) {
@@ -22,101 +25,42 @@ class DashboardController extends Controller
         }
 
         $sekarang = Carbon::now('Asia/Jakarta');
+        $relasi = $this->getRelasiUjian();
+        $query = $this->buildQueryJadwalUjian($siswa, $relasi);
 
-        // Muat relasi mapel & kelas dengan aman
-        $relasi = [];
-        if (method_exists(Ujian::class, 'mapel')) {
-            $relasi[] = 'mapel';
-        }
-        if (method_exists(Ujian::class, 'kelas')) {
-            $relasi[] = 'kelas';
-        }
-
-        // Ambil daftar jadwal ujian khusus kelas siswa atau umum (null)
-        $query = Ujian::with($relasi)
-            ->where(function ($q) use ($siswa) {
-                if (!empty($siswa->kelas_id)) {
-                    $q->where('kelas_id', $siswa->kelas_id)
-                        ->orWhereNull('kelas_id');
-                }
-            });
-
-        // Filter juga berdasarkan sekolah siswa jika kolom sekolah_id tersedia
-        if (!empty($siswa->sekolah_id) && Schema::hasColumn('ujians', 'sekolah_id')) {
-            $query->where(function ($q) use ($siswa) {
-                $q->where('sekolah_id', $siswa->sekolah_id)
-                    ->orWhereNull('sekolah_id');
-            });
-        }
-
-        // Urutkan jadwal: yang berstatus 'aktif' di atas, lalu urut berdasarkan waktu_mulai
-        if (Schema::hasColumn('ujians', 'waktu_mulai')) {
-            $query->orderByRaw("CASE WHEN status = 'aktif' THEN 0 ELSE 1 END")
-                ->orderBy('waktu_mulai', 'asc');
-        } else {
-            $query->orderByRaw("CASE WHEN status = 'aktif' THEN 0 ELSE 1 END")
-                ->latest();
-        }
-
-        // Hitung jumlah soal akurat per sesi ujian (sesuai kode_soal, mapel, kelas, dan tipe soal aktif)
-        $ujianAktif = $query->get()->map(function ($ujian) use ($siswa) {
+        $ujianAktif = $query->get()->map(function (Ujian $ujian) use ($siswa): Ujian {
             $jumlahSoal = $this->hitungJumlahSoalUjian($ujian, (int) $siswa->kelas_id);
-            $ujian->jumlah_soal = $jumlahSoal;
-            $ujian->total_soal = $jumlahSoal;
-            $ujian->soals_count = $jumlahSoal;
+            $ujian->setAttribute('jumlah_soal', $jumlahSoal);
+            $ujian->setAttribute('total_soal', $jumlahSoal);
+            $ujian->setAttribute('soals_count', $jumlahSoal);
+
             return $ujian;
         });
 
-        // Ambil riwayat pengerjaan siswa ini lengkap dengan relasi ujian & mapel
-        $riwayatList = collect();
-        if (class_exists(NilaiUjian::class)) {
-            $relasiNilai = ['ujian'];
-            if (method_exists(Ujian::class, 'mapel')) {
-                $relasiNilai[] = 'ujian.mapel';
-            }
-
-            $riwayatList = NilaiUjian::with($relasiNilai)
-                ->where('siswa_id', $siswa->id)
-                ->orderByDesc('updated_at')
-                ->get()
-                ->map(function ($item) {
-                    $ujian = $item->ujian;
-
-                    // Cek status rilis nilai dari pengaturan SuperAdmin (kolom tampilkan_nilai)
-                    $isDirilis = $ujian && (
-                        method_exists($ujian, 'isNilaiDirilis')
-                        ? $ujian->isNilaiDirilis()
-                        : (bool) ($ujian->tampilkan_nilai ?? false)
-                    );
-
-                    // Sisipkan atribut bantu agar view bisa langsung memakainya dengan aman
-                    $item->is_nilai_dirilis = $isDirilis;
-                    $item->nilai_tampil     = $isDirilis ? $item->nilai : null;
-
-                    return $item;
-                });
-        }
-
-        // Tetap sediakan $riwayatPengerjaan (keyBy ujian_id) untuk kartu jadwal ujian aktif
+        $riwayatList = $this->muatRiwayatNilaiSiswa((int) $siswa->id);
         $riwayatPengerjaan = $riwayatList->keyBy('ujian_id');
 
-        // Deteksi apakah ada sesi ujian yang masih berstatus 'mengerjakan' (misalnya terputus saat ganti mode HP)
-        $ujianBerjalan = $riwayatList->first(function ($item) {
+        /** @var NilaiUjian|null $ujianBerjalan */
+        $ujianBerjalan = $riwayatList->first(function (NilaiUjian $item): bool {
             $status = strtolower((string) ($item->status ?? ''));
+            /** @var Ujian|null $ujian */
+            $ujian = $item->ujian;
+
             return $status === 'mengerjakan'
                 && is_null($item->waktu_selesai ?? null)
-                && $item->ujian
-                && ($item->ujian->status === 'aktif');
+                && $ujian !== null
+                && ($ujian->status === 'aktif');
         });
 
         if ($ujianBerjalan) {
             session(['current_ujian_id' => $ujianBerjalan->ujian_id]);
         }
 
-        // Sediakan $riwayatNilais (khusus yang sudah selesai) untuk tabel daftar hasil ujian
-        $riwayatNilais = $riwayatList->filter(function ($item) {
+        $riwayatNilais = $riwayatList->filter(function (NilaiUjian $item): bool {
             $status = strtolower((string) ($item->status ?? ''));
-            return in_array($status, ['selesai', 'finished', 'completed']) || !is_null($item->waktu_selesai ?? null);
+
+            return in_array($status, ['selesai', 'finished', 'completed'], true)
+                || !is_null($item->waktu_selesai ?? null);
         })->values();
 
         return response()
@@ -130,6 +74,94 @@ class DashboardController extends Controller
             ))
             ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
             ->header('Pragma', 'no-cache');
+    }
+
+    /**
+     * Fallback konfirmasi ujian: teruskan ke verifikasiToken agar logika validasi,
+     * pencatatan waktu_mulai, dan pemeriksaan sesi 100% seragam.
+     */
+    public function konfirmasiUjian(Request $request)
+    {
+        return app(UjianController::class)->verifikasiToken($request);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function getRelasiUjian(): array
+    {
+        $relasi = [];
+        if (method_exists(Ujian::class, 'mapel')) {
+            $relasi[] = 'mapel';
+        }
+        if (method_exists(Ujian::class, 'kelas')) {
+            $relasi[] = 'kelas';
+        }
+
+        return $relasi;
+    }
+
+    /**
+     * @param array<int, string> $relasi
+     */
+    private function buildQueryJadwalUjian(Siswa $siswa, array $relasi): Builder
+    {
+        $query = Ujian::with($relasi)
+            ->where(function (Builder $q) use ($siswa): void {
+                if (!empty($siswa->kelas_id)) {
+                    $q->where('kelas_id', $siswa->kelas_id)
+                        ->orWhereNull('kelas_id');
+                }
+            });
+
+        if (!empty($siswa->sekolah_id) && Schema::hasColumn('ujians', 'sekolah_id')) {
+            $query->where(function (Builder $q) use ($siswa): void {
+                $q->where('sekolah_id', $siswa->sekolah_id)
+                    ->orWhereNull('sekolah_id');
+            });
+        }
+
+        if (Schema::hasColumn('ujians', 'waktu_mulai')) {
+            $query->orderByRaw("CASE WHEN status = 'aktif' THEN 0 ELSE 1 END")
+                ->orderBy('waktu_mulai', 'asc');
+        } else {
+            $query->orderByRaw("CASE WHEN status = 'aktif' THEN 0 ELSE 1 END")
+                ->latest();
+        }
+
+        return $query;
+    }
+
+    private function muatRiwayatNilaiSiswa(int $siswaId)
+    {
+        if (!class_exists(NilaiUjian::class)) {
+            return collect();
+        }
+
+        $relasiNilai = ['ujian'];
+        if (method_exists(Ujian::class, 'mapel')) {
+            $relasiNilai[] = 'ujian.mapel';
+        }
+
+        return NilaiUjian::with($relasiNilai)
+            ->where('siswa_id', $siswaId)
+            ->orderByDesc('updated_at')
+            ->get()
+            ->map(function (NilaiUjian $item): NilaiUjian {
+                /** @var Ujian|null $ujian */
+                $ujian = $item->ujian;
+
+                $isDirilis = $ujian !== null && (
+                    method_exists($ujian, 'isNilaiDirilis')
+                    ? $ujian->isNilaiDirilis()
+                    : (bool) ($ujian->tampilkan_nilai ?? false)
+                );
+
+                $item->setAttribute('is_nilai_dirilis', $isDirilis);
+                $item->setAttribute('nilai_tampil', $isDirilis ? $item->nilai : null);
+
+                return $item;
+            });
     }
 
     /**
@@ -178,13 +210,13 @@ class DashboardController extends Controller
             $querySoal->where('ujian_id', $ujian->id);
         } else {
             $querySoal->where('mapel_id', $ujian->mapel_id)
-                ->where(function ($q) use ($targetKelasId) {
+                ->where(function (Builder $q) use ($targetKelasId): void {
                     $q->where('kelas_id', $targetKelasId)
                         ->orWhereNull('kelas_id');
                 });
         }
 
-        $querySoal->where(function ($q) use ($tipeAktif) {
+        $querySoal->where(function (Builder $q) use ($tipeAktif): void {
             if (Schema::hasColumn('soals', 'tipe_soal')) {
                 $q->whereIn('tipe_soal', $tipeAktif);
                 if (in_array('pg', $tipeAktif, true)) {
@@ -201,14 +233,5 @@ class DashboardController extends Controller
         });
 
         return (int) $querySoal->count();
-    }
-
-    /**
-     * Fallback konfirmasi ujian: teruskan ke verifikasiToken agar logika validasi,
-     * pencatatan waktu_mulai, dan pemeriksaan sesi 100% seragam.
-     */
-    public function konfirmasiUjian(Request $request)
-    {
-        return app(UjianController::class)->verifikasiToken($request);
     }
 }
